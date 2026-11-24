@@ -1,0 +1,153 @@
+# 1 "C:\\Users\\Diego\\AppData\\Local\\Temp\\tmpu01bua61"
+#include <Arduino.h>
+# 1 "C:/Users/Diego/OneDrive/Escritorio/VScode/Lab DST/Lab_DST/pruebas/referencia_tracking/firmware/SOFIA_Tracking/SOFIA_Tracking.ino"
+# 11 "C:/Users/Diego/OneDrive/Escritorio/VScode/Lab DST/Lab_DST/pruebas/referencia_tracking/firmware/SOFIA_Tracking/SOFIA_Tracking.ino"
+#include <Arduino.h>
+#include <Wire.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+constexpr uint8_t PCA[2]={0x40,0x41};
+constexpr int DIR485=25,TX485=26,RX485=27;
+constexpr unsigned NODE_ID=1;
+constexpr uint32_t TS_MS=20,TRACK_TIMEOUT_MS=500;
+constexpr float OSC_HZ[2]={25000000.0f,25000000.0f};
+constexpr uint8_t PRESCALE=121;
+constexpr float Q_LIMIT=20,RADIUS=15,VMAX=150,AMAX=120;
+constexpr int POINTS=24;
+constexpr float CENTER_US[2]={1675,1780},US_PER_DEG[2]={11.6667f,11.6667f};
+constexpr int SIGN[2]={1,1};
+constexpr float MIN_US[2]={800,800},MAX_US[2]={2100,2100};
+HardwareSerial Bus(2);
+bool healthy=false,armed=false,moving=false,circle=false,streaming=false;
+float q[2]={0,0},startQ[2],targetQ[2],trackQ[2]={0,0},duration=0;
+float distance=0,tAcc=0,tCruise=0,vPeak=0,dAcc=0;
+uint32_t started=0,tick=0,lastTrack=0;
+int circleIndex=0;
+char usbLine[96],rsLine[96];size_t usbN=0,rsN=0;bool usbDrop=false,rsDrop=false;
+bool regWrite(uint8_t addr,uint8_t reg,uint8_t value){
+ Wire.beginTransmission(addr);Wire.write(reg);Wire.write(value);return Wire.endTransmission()==0;
+}
+bool channelWrite(uint8_t addr,uint8_t ch,uint16_t ticks,bool off=false){
+ Wire.beginTransmission(addr);Wire.write(uint8_t(0x06+4*ch));
+ Wire.write(uint8_t(0));Wire.write(uint8_t(0));Wire.write(uint8_t(ticks&255));
+ Wire.write(uint8_t(off?0x10:((ticks>>8)&15)));return Wire.endTransmission()==0;
+}
+bool initPCA(uint8_t addr){
+ if(!regWrite(addr,0x00,0x30)||!regWrite(addr,0xFE,PRESCALE)||!regWrite(addr,0x01,0x04)||!regWrite(addr,0x00,0x20))return false;
+ delay(2);if(!regWrite(addr,0x00,0xA0))return false;
+ for(uint8_t ch=0;ch<16;ch++)if(!channelWrite(addr,ch,0,true))return false;
+ return true;
+}
+bool allOff(){bool a=regWrite(PCA[0],0xFD,0x10),b=regWrite(PCA[1],0xFD,0x10);return a&&b;}
+void hold(){moving=false;circle=false;streaming=false;trackQ[0]=q[0];trackQ[1]=q[1];}
+void fault(){
+ healthy=false;armed=false;hold();bool stopped=allOff();
+ Serial.println(stopped?"ERROR I2C; apagado por registros confirmado. Reiniciar.":"ERROR I2C; no se garantiza apagar PWM con OE a GND. Cortar fuente servos y revisar.");
+}
+bool validTarget(float a,float b){
+ float target[2]={a,b};for(int i=0;i<2;i++){
+  if(!isfinite(target[i])||fabsf(target[i])>Q_LIMIT)return false;
+  float us=CENTER_US[i]+SIGN[i]*US_PER_DEG[i]*target[i];if(us<MIN_US[i]||us>MAX_US[i])return false;
+ }return true;
+}
+bool outputQ(){
+ for(int a=0;a<2;a++){
+  float us=CENTER_US[a]+SIGN[a]*US_PER_DEG[a]*q[a];us=fmaxf(MIN_US[a],fminf(MAX_US[a],us));
+  uint16_t count=uint16_t(lroundf(us*OSC_HZ[a]/((PRESCALE+1)*1000000.0f)));
+  if(!channelWrite(PCA[a],0,count)){fault();return false;}
+ }return true;
+}
+float progress(float elapsed){
+ if(distance<=0||elapsed>=duration)return 1;
+ if(elapsed<=0)return 0;
+ float x;
+ if(elapsed<tAcc)x=0.5f*AMAX*elapsed*elapsed;
+ else if(elapsed<tAcc+tCruise)x=dAcc+vPeak*(elapsed-tAcc);
+ else {float remaining=duration-elapsed;x=distance-0.5f*AMAX*remaining*remaining;}
+ return fmaxf(0,fminf(1,x/distance));
+}
+void plan(float a,float b){
+ startQ[0]=q[0];startQ[1]=q[1];targetQ[0]=a;targetQ[1]=b;
+ distance=fmaxf(fabsf(a-q[0]),fabsf(b-q[1]));
+ if(distance<=VMAX*VMAX/AMAX){tAcc=sqrtf(distance/AMAX);tCruise=0;vPeak=AMAX*tAcc;}
+ else {tAcc=VMAX/AMAX;vPeak=VMAX;tCruise=(distance-VMAX*VMAX/AMAX)/VMAX;}
+ dAcc=0.5f*AMAX*tAcc*tAcc;duration=2*tAcc+tCruise;started=millis();moving=true;
+}
+void nextCircle(){float phi=2*PI*circleIndex/POINTS;plan(RADIUS*cosf(phi),RADIUS*sinf(phi));}
+void updateMotion(){
+ if(!armed)return;
+ if(streaming){
+  if(uint32_t(millis()-lastTrack)>TRACK_TIMEOUT_MS){hold();Serial.println("EVENT TRACK_TIMEOUT HOLD");return;}
+
+  q[0]=trackQ[0];q[1]=trackQ[1];outputQ();return;
+ }
+ if(!moving)return;
+ float elapsed=uint32_t(millis()-started)*0.001f,s=progress(elapsed);
+ for(int a=0;a<2;a++)q[a]=startQ[a]+(targetQ[a]-startQ[a])*s;
+ if(!outputQ())return;
+ if(elapsed>=duration){moving=false;if(circle){if(circleIndex<POINTS){++circleIndex;nextCircle();}else circle=false;}}
+}
+void reply(bool rs,const char* msg){
+ if(!rs){Serial.println(msg);return;}delayMicroseconds(2000);digitalWrite(DIR485,HIGH);delayMicroseconds(30);
+ Bus.printf("@%u %s\n",NODE_ID,msg);Bus.flush();delayMicroseconds(100);digitalWrite(DIR485,LOW);
+}
+void execute(char* line,bool rs){
+ if(rs){unsigned id;int n=0;if(sscanf(line,"@%u %n",&id,&n)!=1||n==0||id!=NODE_ID)return;line+=n;}
+ char cmd[16]={0},extra;float a,b;if(sscanf(line,"%15s",cmd)!=1)return;
+ if(strcmp(line,"OFF")==0){armed=false;hold();if(!allOff()){fault();reply(rs,"ERR OFF no confirmado; revisar potencia");return;}reply(rs,"OK OFF por registros; potencia sigue conectada");return;}
+ if(strcmp(line,"STATUS")==0){
+  char out[144];snprintf(out,sizeof(out),"OK health=%d armed=%d busy=%d q1=%.2f q2=%.2f proto=SOFIA_TRACK1 stream=%d",healthy,armed,moving,q[0],q[1],streaming);
+  reply(rs,out);return;
+ }
+ if(!healthy){reply(rs,"ERR I2C reiniciar");return;}
+ if(strcmp(line,"ARM")==0){
+  if(armed){reply(rs,"OK ya habilitado");return;}q[0]=0;q[1]=0;hold();
+  if(!outputQ()){reply(rs,"ERR I2C");return;}armed=true;reply(rs,"OK centro comandado");return;
+ }
+ if(!armed){reply(rs,"ERR enviar ARM primero");return;}
+ if(strcmp(line,"STOP")==0){hold();reply(rs,"OK retiene ultima consigna");return;}
+ if(strcmp(line,"STREAM")==0){
+  if(rs){reply(rs,"ERR STREAM solo USB");return;}
+  if(streaming){reply(rs,"OK STREAM activo");return;}
+  if(moving){reply(rs,"ERR BUSY; esperar o STOP");return;}
+  hold();streaming=true;lastTrack=millis();reply(rs,"OK STREAM filtros HTML");return;
+ }
+ if(strcmp(cmd,"TRACK")==0&&sscanf(line,"%15s %f %f %c",cmd,&a,&b,&extra)==3){
+  if(rs){reply(rs,"ERR TRACK solo USB");return;}
+  if(!streaming){reply(rs,"ERR enviar STREAM primero");return;}
+  if(!validTarget(a,b)){reply(rs,"ERR angulo/pulso fuera de rango");return;}
+  trackQ[0]=a;trackQ[1]=b;lastTrack=millis();reply(rs,"OK TRACK");return;
+ }
+ if(streaming){reply(rs,"ERR STREAM activo; STOP antes de MOVE o CIRCLE");return;}
+ if(moving){reply(rs,"ERR BUSY; esperar o STOP");return;}
+ if(strcmp(line,"CIRCLE")==0){
+  if(!validTarget(RADIUS,RADIUS)||!validTarget(-RADIUS,-RADIUS)){reply(rs,"ERR radio excede limites");return;}
+  circle=true;circleIndex=0;nextCircle();reply(rs,"OK circulo por tramos");return;
+ }
+ if(strcmp(cmd,"MOVE")==0&&sscanf(line,"%15s %f %f %c",cmd,&a,&b,&extra)==3){
+  if(!validTarget(a,b)){reply(rs,"ERR angulo/pulso fuera de rango; limite angular +/-20 grados");return;}
+  circle=false;plan(a,b);reply(rs,"OK MOVE");return;
+ }
+ reply(rs,"ERR comando");
+}
+void poll(Stream& port,char* buf,size_t& n,bool& dropping,bool rs){
+ for(int k=0;k<64&&port.available();k++){
+  char c=port.read();if(c=='\r')continue;
+  if(c=='\n'){if(!dropping){buf[n]=0;execute(buf,rs);}n=0;dropping=false;}
+  else if(!dropping){if(n<95)buf[n++]=c;else{n=0;dropping=true;}}
+ }
+}
+void setup(){
+ digitalWrite(DIR485,LOW);pinMode(DIR485,OUTPUT);Serial.begin(115200);Bus.begin(19200,SERIAL_8N1,RX485,TX485);
+ if(!Wire.begin(21,22,100000)){fault();return;}Wire.setTimeOut(20);
+ if(!allOff()){fault();return;}bool a=initPCA(PCA[0]),b=initPCA(PCA[1]);healthy=a&&b;
+ if(!validTarget(0,0)){allOff();healthy=false;Serial.println("ERR centros fuera de limites");return;}
+ if(!healthy){fault();return;}
+ Serial.println("MOVE/CIRCLE: VMAX=150 grados/s, AMAX=120 grados/s^2. TRACK: filtros HTML, sin perfil adicional.");
+ Serial.println("Listo: ARM, MOVE q1 q2, CIRCLE, STOP, OFF, STATUS, STREAM, TRACK q1 q2. Fin de linea NL.");
+}
+void loop(){
+ uint32_t now=millis();if(uint32_t(now-tick)>=TS_MS){tick=now;updateMotion();}
+ poll(Serial,usbLine,usbN,usbDrop,false);poll(Bus,rsLine,rsN,rsDrop,true);
+}

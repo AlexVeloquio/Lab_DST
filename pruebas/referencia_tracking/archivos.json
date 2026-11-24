@@ -1,0 +1,18 @@
+{
+  "firmware\\SOFIA_Tracking\\SOFIA_Tracking.ino": {
+    "source": "C:\\Users\\Diego\\Downloads\\SOFIA_Tracking (1).ino",
+    "sha256": "64262a89ede0bdf0debaebf9b3ecd0180749630e3dd5a171b7ea4ca6be5687bf",
+    "unchanged": true
+  },
+  "html\\SOFIA_Camara_TRACK.html": {
+    "source": "C:\\Users\\Diego\\Downloads\\SOFIA_Camara_TRACK (1).html",
+    "sha256": "9df113b02a3f82ad6c9e46609976b58a22ec1af465405b32d19d9ec2042ce63b",
+    "unchanged": true
+  },
+  "our_code_before": {
+    "Lab_DST\\pc\\gui.py": "06c0f9749fb844766dafe8ad22a28dbc17a58246a8b782cdbd6d15fa34cdc27c",
+    "Lab_DST\\pc\\core\\module_link.py": "99e4073b0985284df6822db45200ed43ba5b7b46551a1fdffce100aca1d90c57",
+    "Lab_DST\\esp32\\src\\main.cpp": "cce35e1dd0ab39c15c698963439c367b81f111d9de2e32f37d1bfe7ec151f3fe",
+    "Lab_DST\\esp32\\platformio.ini": "41136e984b1aa020bba1773a7c07719aabdaee3c8575538b733305d7de361875"
+  }
+}

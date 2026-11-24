@@ -42,3 +42,6 @@ numpy<2
 # Solo si la ESP32 se comunica por Bluetooth Low Energy en vez de WiFi.
 # El protocolo es el mismo; cambia unicamente el medio.
 #   bleak
+
+# Bluetooth clasico mediante COM
+pyserial

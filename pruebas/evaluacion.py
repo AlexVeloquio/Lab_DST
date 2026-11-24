@@ -31,6 +31,11 @@ Teclas durante la sesion:  q salir   s saltar el intento actual
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pc"))
+
+
 import argparse
 import csv
 import os
@@ -78,11 +83,12 @@ class Sesion:
 
     def __init__(self, args) -> None:
         self.args = args
-        os.makedirs("resultados", exist_ok=True)
+        resultados = str(Path(__file__).resolve().parents[1] / "evidencias" / "resultados")
+        os.makedirs(resultados, exist_ok=True)
         marca = datetime.now().strftime("%Y%m%d_%H%M%S")
         modo = "reposo" if args.reposo else "intentos"
         self.ruta = os.path.join(
-            "resultados",
+            resultados,
             f"{modo}_{args.usuario}_{args.iluminacion}_{args.distancia}m_{marca}.csv")
         self.f = open(self.ruta, "w", newline="", encoding="utf-8")
         self.w = csv.writer(self.f)

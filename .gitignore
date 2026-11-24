@@ -1,6 +1,15 @@
 .venv/
 __pycache__/
 *.pyc
-models/*.task
+pc/models/*.task
 captura_*.png
 resultados/
+
+.pio/
+esp32/.pio/
+evidencias/resultados/
+
+config/centros.json
+config/centros.tmp
+
+evidencias/respaldos/

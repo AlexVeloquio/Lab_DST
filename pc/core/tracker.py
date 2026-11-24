@@ -179,8 +179,9 @@ MODEL_URLS = {
 }
 
 
-def ensure_model(name: str, models_dir: str = "models") -> str:
+def ensure_model(name: str, models_dir: str | None = None) -> str:
     """Descarga el bundle .task la primera vez y devuelve su ruta local."""
+    models_dir = models_dir or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models")
     os.makedirs(models_dir, exist_ok=True)
     path = os.path.join(models_dir, f"{name}.task")
     if not os.path.exists(path):

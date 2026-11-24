@@ -23,6 +23,11 @@ reintentos del lado de la PC funcionan y que el failsafe entra cuando debe.
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pc"))
+
+
 import argparse
 import random
 import socket

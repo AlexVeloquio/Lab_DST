@@ -3,9 +3,8 @@ sOFIa - Eje Tecnico SC
 Interfaz grafica: video en vivo, resultado de deteccion, control del
 procesamiento y enlace con la ESP32 Maestra.
 
-    python gui.py                          # solo vision
-    python gui.py --host 192.168.4.1       # con la ESP32 real
-    python gui.py --host 127.0.0.1         # contra esp32_simulador.py
+    python pc/gui.py                       # reconocimiento y control del modulo
+    python pc/gui.py --com COM7            # preselecciona puerto, no conecta ni mueve
 
 POR QUE TKINTER
 ---------------
@@ -57,7 +56,8 @@ import threading
 import time
 import tkinter as tk
 from dataclasses import dataclass, field
-from tkinter import ttk
+from tkinter import ttk, messagebox
+from core.module_link import ModuleLink, PATTERNS
 
 import cv2
 import numpy as np
@@ -352,6 +352,7 @@ class App:
         self.cola_ui: queue.Queue[tuple] = queue.Queue()
         self.eventos: queue.Queue = queue.Queue()
         self.enlace: protocol.SofiaLink | None = None
+        self.modulo = None
         self.ultimo_cuadro: Cuadro | None = None
         self._img_ref = None
         self.historial: list[str] = []
@@ -371,17 +372,8 @@ class App:
                                       self.eventos, self.log)
         self.proc.start()
 
-        if args.transporte == "ble":
-            self.root.after(50, self._cambiar_transporte)
-        else:
-            self.btn_buscar.state(["disabled"])
         self.log(f"Entorno: {backend_info()}")
         self.log("Listo. Pulsa Iniciar para comenzar la detección.")
-        if args.host:
-            self.ip_var.set(args.host)
-            self.puerto_var.set(str(args.puerto))
-            self.root.after(400, self.conectar)
-
         self.root.after(30, self.refrescar)
 
     # -- construccion -----------------------------------------------------
@@ -448,9 +440,80 @@ class App:
                    lambda e: setattr(self.proc, "estrategia", self.var_mapeo.get()))
 
         # ---- columna derecha: paneles ----
-        der = ttk.Frame(raiz, width=340)
-        der.pack(side="right", fill="y")
-        der.pack_propagate(False)
+        panel = ttk.Frame(raiz)
+        panel.pack(side="right", fill="y", before=izq)
+        escala = float(self.root.tk.call("tk", "scaling")) / (96 / 72)
+        lateral = tk.Canvas(panel, width=max(360, int(350 * escala)),
+                            bg=BG, highlightthickness=0)
+        scroll = ttk.Scrollbar(panel, orient="vertical", command=lateral.yview)
+        scroll.pack(side="right", fill="y")
+        lateral.pack(side="left", fill="both", expand=True)
+        lateral.configure(yscrollcommand=scroll.set)
+        der = ttk.Frame(lateral)
+        ventana = lateral.create_window((0, 0), window=der, anchor="nw")
+        der.bind("<Configure>", lambda e: lateral.configure(scrollregion=lateral.bbox("all")))
+        lateral.bind("<Configure>", lambda e: lateral.itemconfigure(ventana, width=e.width))
+        self.panel_lateral = lateral
+
+        c = self._tarjeta(der, "Modulo · USB")
+        fila = ttk.Frame(c, style="Card.TFrame")
+        fila.pack(fill="x")
+        self.com_var = tk.StringVar(value=self.args.com or "")
+        self.combo_com = ttk.Combobox(fila, textvariable=self.com_var, width=10)
+        self.combo_com.pack(side="left")
+        ttk.Button(fila, text="Puertos", command=self.buscar_puertos).pack(side="left", padx=3)
+        self.btn_modulo = ttk.Button(fila, text="Conectar", command=self.conectar_modulo)
+        self.btn_modulo.pack(side="left")
+        fila = ttk.Frame(c, style="Card.TFrame")
+        fila.pack(fill="x", pady=3)
+        for cmd in ("STATUS", "ARM", "STOP", "OFF"):
+            ttk.Button(fila, text=cmd, width=7,
+                       command=lambda v=cmd: self.control_modulo(v)).pack(side="left", padx=1)
+        fila = ttk.Frame(c, style="Card.TFrame")
+        fila.pack(fill="x")
+        for name in PATTERNS:
+            ttk.Button(fila, text=name, width=6,
+                       command=lambda v=name: self.postura_manual(v)).pack(side="left")
+        self.auto_modulo = tk.BooleanVar(value=False)
+        ttk.Checkbutton(c, text="Enviar posturas detectadas (5 grados)",
+                        variable=self.auto_modulo).pack(anchor="w")
+        self.lbl_modulo = ttk.Label(c, text="Desconectado · ARM manual", style="Muted.TLabel", wraplength=300)
+        self.lbl_modulo.pack(anchor="w")
+        fila = ttk.Frame(c, style="Card.TFrame")
+        fila.pack(fill="x", pady=(4, 0))
+        self.manual_q1 = tk.StringVar(value="0")
+        self.manual_q2 = tk.StringVar(value="0")
+        for label, variable in (("q1", self.manual_q1), ("q2", self.manual_q2)):
+            ttk.Label(fila, text=label, style="Muted.TLabel").pack(side="left", padx=3)
+            ttk.Spinbox(fila, from_=-5, to=5, increment=1, width=4,
+                        textvariable=variable).pack(side="left")
+        ttk.Button(fila, text="Enviar", width=7,
+                   command=self.mover_manual).pack(side="left", padx=3)
+        ttk.Label(c, text="q1/q2: desplazamientos desde el centro (grados)",
+                  style="Muted.TLabel", wraplength=300).pack(anchor="w")
+        fila = ttk.Frame(c, style="Card.TFrame")
+        fila.pack(fill="x", pady=3)
+        ttk.Button(fila, text="Guardar centro", command=self.guardar_centro).pack(side="left", padx=(0, 3))
+        ttk.Button(fila, text="Volver al centro", command=lambda: self.mover_manual(centro=True)).pack(side="left")
+        self.lbl_centro = ttk.Label(c, text="Centro: pendiente de conectar", style="Muted.TLabel", wraplength=300)
+        self.lbl_centro.pack(anchor="w")
+
+        # Registro
+        c = self._tarjeta(der, "Registro")
+        log_frame = ttk.Frame(c, style="Card.TFrame")
+        log_frame.pack(fill="both", expand=True)
+        log_scroll = ttk.Scrollbar(log_frame, orient="vertical")
+        log_scroll.pack(side="right", fill="y")
+        self.txt_log = tk.Text(log_frame, height=6, width=30, yscrollcommand=log_scroll.set, bg="#15151a", fg=FG, bd=0,
+                               font=("Menlo", 9), wrap="word")
+        self.txt_log.pack(fill="both", expand=True, pady=(4, 0))
+        log_scroll.configure(command=self.txt_log.yview)
+        self.txt_log.tag_config("ok", foreground=OK)
+        self.txt_log.tag_config("warn", foreground=WARN)
+        self.txt_log.tag_config("error", foreground=BAD)
+        self.txt_log.tag_config("info", foreground=MUTED)
+        self.txt_log.configure(state="disabled")
+
 
         # Estado del sistema
         c = self._tarjeta(der, "Estado del sistema")
@@ -497,58 +560,17 @@ class App:
             self.celdas.append(self.lienzo_matriz.create_rectangle(
                 x, y, x + cw, y + ch, fill="#2e2e38", outline="#3c3c48"))
 
-        # Enlace con la ESP32
-        c = self._tarjeta(der, "ESP32 Maestra")
-        fila0 = ttk.Frame(c, style="Card.TFrame")
-        fila0.pack(fill="x", pady=(4, 2))
-        ttk.Label(fila0, text="Transporte:", style="Muted.TLabel").pack(side="left")
-        self.transporte_var = tk.StringVar(value=self.args.transporte)
-        combo_tr = ttk.Combobox(fila0, textvariable=self.transporte_var, width=7,
-                                state="readonly", values=("wifi", "ble"))
-        combo_tr.pack(side="left", padx=6)
-        combo_tr.bind("<<ComboboxSelected>>", lambda e: self._cambiar_transporte())
-        self.btn_buscar = ttk.Button(fila0, text="Buscar", width=8,
-                                     command=self.buscar_ble)
-        self.btn_buscar.pack(side="left")
-
-        fila = ttk.Frame(c, style="Card.TFrame")
-        fila.pack(fill="x", pady=(4, 4))
-        self.ip_var = tk.StringVar(value=self.args.host or "192.168.4.1")
-        self.puerto_var = tk.StringVar(value=str(self.args.puerto))
-        self.ent_destino = ttk.Entry(fila, textvariable=self.ip_var, width=17)
-        self.ent_destino.pack(side="left")
-        self.lbl_sep = ttk.Label(fila, text=":", style="Card.TLabel")
-        self.lbl_sep.pack(side="left", padx=2)
-        self.ent_puerto = ttk.Entry(fila, textvariable=self.puerto_var, width=6)
-        self.ent_puerto.pack(side="left")
-
-        fila2 = ttk.Frame(c, style="Card.TFrame")
-        fila2.pack(fill="x")
-        self.btn_conectar = ttk.Button(fila2, text="Conectar", width=11,
-                                       command=self.conectar)
-        self.btn_conectar.pack(side="left", padx=(0, 6))
-        self.btn_ping = ttk.Button(fila2, text="Ping", width=8, command=self.ping)
-        self.btn_ping.pack(side="left")
-        self.btn_stop32 = ttk.Button(fila2, text="STOP", width=7,
-                                     command=self.stop_esp32)
-        self.btn_stop32.pack(side="left", padx=(6, 0))
-
-        self.lbl_enlace = ttk.Label(c, text="● Desconectado", foreground=BAD,
-                                    background=CARD, font=("Helvetica", 10, "bold"))
-        self.lbl_enlace.pack(anchor="w", pady=(6, 0))
-        self.lbl_rtt = ttk.Label(c, text="RTT: —", style="Muted.TLabel")
-        self.lbl_rtt.pack(anchor="w")
-
-        # Registro
-        c = self._tarjeta(der, "Registro")
-        self.txt_log = tk.Text(c, height=7, bg="#15151a", fg=FG, bd=0,
-                               font=("Menlo", 9), wrap="word")
-        self.txt_log.pack(fill="both", expand=True, pady=(4, 0))
-        self.txt_log.tag_config("ok", foreground=OK)
-        self.txt_log.tag_config("warn", foreground=WARN)
-        self.txt_log.tag_config("error", foreground=BAD)
-        self.txt_log.tag_config("info", foreground=MUTED)
-        self.txt_log.configure(state="disabled")
+        # Local bindings: scrolling the video never moves the side panel.
+        def rueda(event):
+            lateral.yview_scroll(-1 if event.delta > 0 else 1, "units")
+            return "break"
+        def enlazar(widget):
+            if not isinstance(widget, (tk.Text, ttk.Combobox)):
+                widget.bind("<MouseWheel>", rueda, add="+")
+            for child in widget.winfo_children():
+                enlazar(child)
+        enlazar(der)
+        lateral.bind("<MouseWheel>", rueda)
 
         self._botones()
 
@@ -611,6 +633,9 @@ class App:
     def detener(self) -> None:
         self.estado = "PAUSADO"
         self.proc.activo.clear()        # el hilo se bloquea en wait()
+        if self.modulo is not None:
+            self.modulo.control("STOP")
+        self.auto_modulo.set(False)
         self.log("Detección detenida. El hilo queda en espera pasiva.", "warn")
         self._botones()
 
@@ -623,166 +648,102 @@ class App:
         self.log("Detección reanudada; detectores dinámicos reiniciados", "ok")
         self._botones()
 
-    # -- enlace con la ESP32 ----------------------------------------------
-    def _cambiar_transporte(self) -> None:
-        """
-        WiFi usa IP y puerto; BLE usa el nombre anunciado del dispositivo.
-        El protocolo es el mismo en ambos: solo cambia por donde viajan los
-        bytes, asi que el resto de la aplicacion no se entera.
-        """
-        if self.enlace is not None:
-            self.desconectar()
-        if self.transporte_var.get() == "ble":
-            self.ip_var.set("sOFIa-Maestra")
-            self.lbl_sep.pack_forget()
-            self.ent_puerto.pack_forget()
-            self.btn_buscar.state(["!disabled"])
-            self.log("Transporte BLE: el campo es el nombre del dispositivo")
-        else:
-            self.ip_var.set(self.args.host or "192.168.4.1")
-            self.lbl_sep.pack(side="left", padx=2)
-            self.ent_puerto.pack(side="left")
-            self.btn_buscar.state(["disabled"])
-            self.log("Transporte WiFi/UDP: el campo es la IP")
-
-    def buscar_ble(self) -> None:
-        """Escanea y rellena el campo con la primera Maestra compatible."""
-        self.btn_buscar.state(["disabled"])
-        self.log("Buscando dispositivos BLE (8 s)...")
-        threading.Thread(target=self._buscar_worker, daemon=True).start()
-
-    def _buscar_worker(self) -> None:
+    # -- modulo SOFIA_TRACK1 ------------------------------------------------
+    def buscar_puertos(self):
         try:
-            from core.ble_link import escanear
-            hallados = escanear(timeout=8.0, solo_sofia=False)
-        except Exception as exc:
-            self._ui(self._buscar_listo, [], str(exc))
-            return
-        self._ui(self._buscar_listo, hallados, None)
+            from serial.tools import list_ports
+            ports = [p for p in list_ports.comports() if p.vid is not None and p.pid is not None]
+            self.combo_com["values"] = [p.device for p in ports]
+            for p in ports:
+                self.log(f"{p.device}: {p.description}")
+        except ImportError:
+            self.log("Falta pyserial: python -m pip install pyserial", "error")
 
-    def _buscar_listo(self, hallados, error) -> None:
-        self.btn_buscar.state(["!disabled"])
-        if error:
-            self.log(f"Error al escanear BLE: {error}", "error")
+    def conectar_modulo(self):
+        if self.modulo is not None:
+            self.modulo.close()
+            self.modulo = None
+            self.auto_modulo.set(False)
+            self.btn_modulo.configure(text="Conectar")
             return
-        compatibles = [d for d in hallados if d["compatible"]]
-        self.log(f"BLE: {len(hallados)} dispositivos, "
-                 f"{len(compatibles)} compatibles")
-        if compatibles:
-            d = compatibles[0]
-            self.ip_var.set(d["nombre"])
-            self.log(f"Encontrada: {d['nombre']} ({d['rssi']} dBm)", "ok")
-        else:
-            self.log("Ninguno anuncia el servicio del proyecto. "
-                     "¿Está cargado el firmware BLE?", "warn")
-
-    def conectar(self) -> None:
-        if self.enlace is not None:
-            self.desconectar()
+        port = self.com_var.get().strip()
+        if not port:
+            self.log("Selecciona el COM USB de esta placa (por ejemplo COM7)", "warn")
             return
         try:
-            puerto = int(self.puerto_var.get())
+            import serial
+        except ImportError:
+            self.log("Falta pyserial: python -m pip install pyserial", "error")
+            return
+        self.modulo = ModuleLink(port, log=self.log)
+        self.modulo.start()
+        self.btn_modulo.configure(text="Desconectar")
+        self.log(f"Registro de pruebas: {self.modulo.evidence}")
+
+    def control_modulo(self, cmd):
+        if self.modulo is None:
+            self.log("Conecta el modulo primero", "warn")
+            return
+        if cmd == "ARM":
+            if not messagebox.askyesno("Habilitar modulo",
+                    "ARM habilita los servos en el cero electrico del firmware y puede mover el modulo. "
+                    "No calibra ni recupera el centro guardado en la PC. "
+                    "Confirma calibracion, alimentacion y zona libre antes de habilitar."):
+                return
+        if cmd in ("STOP", "OFF"):
+            self.auto_modulo.set(False)
+        self.modulo.control(cmd)
+
+    def postura_manual(self, name):
+        try:
+            if self.modulo is None or not self.modulo.gesture(name):
+                self.log("Postura no enviada: conecta y habilita con ARM", "warn")
+        except ValueError as exc:
+            self.log(str(exc), "warn")
+
+    def guardar_centro(self):
+        self.auto_modulo.set(False)
+        if self.modulo is None or not self.modulo.connected:
+            self.log("Conecta el modulo USB primero", "warn")
+            return
+        state = self.modulo.status
+        if messagebox.askyesno("Guardar referencia",
+                f"Guardar la consigna actual ({state.get('q1', '?')}, {state.get('q2', '?')}) "
+                "como centro de este modulo USB? Confirma visualmente que esta en reposo y en el lugar correcto. "
+                "No se mide la posicion fisica ni se movera al guardar."):
+            if not self.modulo.save_center():
+                self.log("No se guardo: requiere ARM, modulo detenido y sin ordenes pendientes", "warn")
+
+    def mover_manual(self, centro=False):
+        self.auto_modulo.set(False)
+        if centro:
+            self.manual_q1.set("0")
+            self.manual_q2.set("0")
+        if self.modulo is None:
+            self.log("Conecta el modulo primero", "warn")
+            return
+        try:
+            if not self.modulo.move(self.manual_q1.get(), self.manual_q2.get()):
+                self.log("Movimiento no enviado: requiere conexion y ARM", "warn")
         except ValueError:
-            self.log("Puerto inválido", "error")
-            return
-        destino = self.ip_var.get().strip()
-        modo = self.transporte_var.get()
-        self.btn_conectar.state(["disabled"])
-        self.log(f"Conectando por {modo.upper()} con {destino}"
-                 f"{'' if modo == 'ble' else ':' + str(puerto)} ...")
-        threading.Thread(target=self._conectar_worker,
-                         args=(modo, destino, puerto), daemon=True).start()
-
-    def _conectar_worker(self, modo: str, destino: str, puerto: int) -> None:
-        try:
-            if modo == "ble":
-                from core.ble_link import BleLink
-                enlace = BleLink(nombre=destino)
-            else:
-                enlace = protocol.SofiaLink(destino, puerto)
-            ok = enlace.hello()
-        except Exception as exc:
-            self._ui(self.log, f"No se pudo abrir el enlace: {exc}", "error")
-            self._ui(self.btn_conectar.state, ["!disabled"])
-            return
-        self._ui(self._conectar_listo, enlace, ok)
-
-    def _conectar_listo(self, enlace, ok: bool) -> None:
-        self.btn_conectar.state(["!disabled"])
-        if ok:
-            self.enlace = enlace
-            self.proc.enlace = enlace
-            self.btn_conectar.configure(text="Desconectar")
-            self.lbl_enlace.configure(text="● Conectado", foreground=OK)
-            self.log("Handshake correcto: la ESP32 respondió ACK", "ok")
-            self.ping()
-        else:
-            enlace.close()
-            self.lbl_enlace.configure(text="● Sin respuesta", foreground=BAD)
-            if self.transporte_var.get() == "ble":
-                self.log("La ESP32 no respondió. Revisa el nombre, que tenga "
-                         "el firmware BLE y que no esté emparejada con otro "
-                         "equipo.", "error")
-            else:
-                self.log("La ESP32 no respondió al HELLO. Revisa IP, puerto "
-                         "y red.", "error")
-
-    def desconectar(self) -> None:
-        if self.enlace is None:
-            return
-        try:
-            self.enlace.stop()          # paro seguro antes de soltar
-            self.enlace.close()
-        except Exception:
-            pass
-        self.enlace = None
-        self.proc.enlace = None
-        self.btn_conectar.configure(text="Conectar")
-        self.lbl_enlace.configure(text="● Desconectado", foreground=BAD)
-        self.lbl_rtt.configure(text="RTT: —")
-        self.log("Enlace cerrado; se envió STOP antes de soltar", "warn")
-
-    def ping(self) -> None:
-        if self.enlace is None:
-            self.log("No hay enlace: pulsa Conectar primero", "warn")
-            return
-        self.btn_ping.state(["disabled"])
-        threading.Thread(target=self._ping_worker, daemon=True).start()
-
-    def _ping_worker(self) -> None:
-        muestras = [self.enlace.ping() for _ in range(5)]
-        self._ui(self._ping_listo, muestras)
-
-    def _ping_listo(self, muestras) -> None:
-        self.btn_ping.state(["!disabled"])
-        buenas = [m for m in muestras if m is not None]
-        perdidas = len(muestras) - len(buenas)
-        if not buenas:
-            self.lbl_rtt.configure(text="RTT: sin respuesta")
-            self.lbl_enlace.configure(text="● Sin respuesta", foreground=BAD)
-            self.log("Ping: 5 de 5 perdidos", "error")
-            return
-        media = sum(buenas) / len(buenas)
-        self.lbl_rtt.configure(
-            text=f"RTT: {media:.1f} ms  (mín {min(buenas):.1f} / "
-                 f"máx {max(buenas):.1f})")
-        self.lbl_enlace.configure(text="● Conectado", foreground=OK)
-        nivel = "ok" if perdidas == 0 else "warn"
-        self.log(f"Ping: {len(buenas)}/5 respondidos, media {media:.1f} ms", nivel)
-
-    def stop_esp32(self) -> None:
-        if self.enlace is None:
-            self.log("No hay enlace", "warn")
-            return
-        threading.Thread(
-            target=lambda: self.log(
-                "STOP confirmado por la ESP32" if self.enlace.stop()
-                else "STOP sin ACK", "ok" if self.enlace.connected else "error"),
-            daemon=True).start()
+            self.log("Introduce numeros entre -5 y +5 en q1 y q2", "warn")
 
     # -- refresco de la interfaz ------------------------------------------
     def refrescar(self) -> None:
         self._vaciar_cola_ui()          # resultados que dejaron los hilos
+        if self.modulo is not None:
+            state = self.modulo.status
+            text = ("Habilitado" if self.modulo.enabled else "Requiere ARM") if self.modulo.connected else "Sin enlace / reconectando"
+            self.lbl_modulo.configure(text=f"{text} · consigna=({state.get('q1', '?')}, {state.get('q2', '?')})")
+            center = self.modulo.center
+            self.lbl_centro.configure(text=f"Centro: ({center[0]:.2f}, {center[1]:.2f}) · "
+                                      + ("guardado" if self.modulo.center_saved else "0/0 provisional, sin guardar"))
+            if self.auto_modulo.get() and (not self.camara.ok or self.proc.error):
+                self.modulo.control("STOP")
+                self.auto_modulo.set(False)
+                self.log("Sin camara o procesamiento: envio automatico detenido", "warn")
+            if not self.modulo.enabled:
+                self.auto_modulo.set(False)
         try:
             c = self.cola.get_nowait()
             self.ultimo_cuadro = c
@@ -813,6 +774,12 @@ class App:
                 text=f"{ev.hand} · confianza {ev.confidence:.2f}"
                      + (f" · {extra}" if extra else ""))
             self.log(f"Postura: {ev.name} ({ev.confidence:.2f})", "ok")
+            if self.modulo is not None and self.auto_modulo.get():
+                try:
+                    self.modulo.gesture(ev.name, int((ev.payload or {}).get("direccion", 1)))
+                except ValueError as exc:
+                    self.auto_modulo.set(False)
+                    self.log(str(exc), "warn")
 
         if c is None and self.estado == "DETENIDO" and not self.camara.ok:
             self.lienzo.itemconfigure(self.txt_lienzo,
@@ -845,6 +812,8 @@ class App:
     # -- cierre -----------------------------------------------------------
     def cerrar(self) -> None:
         self.log("Cerrando...")
+        if self.modulo is not None:
+            self.modulo.close()
         if self.enlace is not None:
             try:
                 self.enlace.stop()
@@ -853,22 +822,21 @@ class App:
                 pass
         self.proc.detener()
         self.camara.detener()
+        if self.modulo is not None:
+            self.modulo._thread.join(timeout=3)
         self.root.destroy()
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="GUI de control de sOFIa")
+    ap.add_argument("--com", default=None, help="Puerto USB del modulo (por ejemplo COM7)")
     ap.add_argument("--cam", default="auto")
     ap.add_argument("--ancho", type=int, default=640)
     ap.add_argument("--alto", type=int, default=480)
     ap.add_argument("--manos", type=int, default=2)
-    ap.add_argument("--host", default=None, help="IP de la ESP32 Maestra")
-    ap.add_argument("--puerto", type=int, default=4210)
     ap.add_argument("--hz", type=float, default=25.0)
     ap.add_argument("--backend", choices=["auto", "legacy", "tasks"],
                     default="auto")
-    ap.add_argument("--transporte", choices=["wifi", "ble"], default="wifi",
-                    help="wifi = UDP por IP; ble = Bluetooth Low Energy")
     args = ap.parse_args()
 
     root = tk.Tk()

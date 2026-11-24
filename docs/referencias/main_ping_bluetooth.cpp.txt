@@ -1,0 +1,28 @@
+#include <Arduino.h>
+#include "BluetoothSerial.h"
+
+BluetoothSerial SerialBT;
+
+void setup() {
+  Serial.begin(115200);
+  
+  // Habilitar Emparejamiento Simple Seguro
+  SerialBT.enableSSP(); 
+  SerialBT.begin("ESP32_Proyecto"); 
+  
+  Serial.println("Bluetooth encendido con SSP. Intenta emparejar de nuevo.");
+}
+
+void loop() {
+  if (SerialBT.available()) {
+    String comando = SerialBT.readStringUntil('\n');
+    comando.trim();
+
+    if (comando == "ping") {
+      SerialBT.println("pong");
+    } else {
+      SerialBT.print("Comando no reconocido: ");
+      SerialBT.println(comando);
+    }
+  }
+}
