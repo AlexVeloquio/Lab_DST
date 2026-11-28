@@ -1,0 +1,14 @@
+condition,rep,current_A
+1_servo_motion,1,0.26
+1_servo_motion,2,0.29
+1_servo_motion,3,0.27
+1_servo_motion,4,0.31
+1_servo_motion,5,0.28
+2_servo_motion,1,0.51
+2_servo_motion,2,0.55
+2_servo_motion,3,0.53
+2_servo_motion,4,0.58
+2_servo_motion,5,0.52
+1_servo_stall,1,0.71
+1_servo_stall,2,0.76
+1_servo_stall,3,0.73

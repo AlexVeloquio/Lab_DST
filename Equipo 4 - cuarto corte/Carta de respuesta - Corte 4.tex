@@ -1,0 +1,118 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{booktabs,tabularx,array,xcolor,enumitem}
+\usepackage[hidelinks]{hyperref}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\clave}[3]{\subsection*{#1 \normalfont\small(#2)}\noindent\textit{Observación.} #3\par\smallskip}
+\newcommand{\resp}[1]{\noindent\textbf{Respuesta.} #1\par\smallskip}
+\newcommand{\donde}[1]{\noindent\textbf{Cambios en el artículo.} #1\par\medskip}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}\sloppy
+
+\begin{document}
+
+\begin{center}
+{\large\bfseries Carta de respuesta a los revisores — Corte 4}\\[3pt]
+Equipo 4 · \textit{Technical Architecture, Kinematic Modeling, and Modular Mounting Design of SOFIA, an Interactive Robotic Artistic System}\\[2pt]
+Laboratorio de Desarrollo de Soluciones Tecnológicas (LabDST), ITESO
+\end{center}
+
+\medskip
+Estimados editor y revisores:
+
+Agradecemos la revisión del tercer corte. En el corte anterior no entregamos carta de respuesta (V-01); esta carta responde, clave por clave, a todas las observaciones nuevas (R1.1–R4.3) y a la síntesis del editor. Las referencias a secciones, figuras, tablas y ecuaciones corresponden al PDF \emph{Equipo 4 - cuarto corte.pdf}, que se mantiene en 10 páginas. Todos los archivos citados están en la entrega y en el tag \texttt{corte-4} del repositorio.
+
+\section*{Resumen de cambios}
+
+\begin{tabularx}{\textwidth}{@{}L{1.0cm}L{0.7cm}X L{2.9cm}@{}}
+\toprule
+\textbf{Clave} & \textbf{Sev.} & \textbf{Cambio principal} & \textbf{Ubicación} \\
+\midrule
+R1.1 & m & Figs.~2, 3 y 5 regeneradas al tamaño impreso con texto de 8~pt; esquemático vectorial de la zona ESP32–MAX485–PCA9685 a ancho de página. & Figs.~2, 3, 5 \\
+R1.2 & m & Se eliminó la recta de calibración (antigua Fig.~6); la calibración medida se reporta con media y DE. & Sec.~III-C; Tabla~XI \\
+R2.1 & m & Sin frases en futuro; los planes se reunieron en una sola subsección; Results solo reporta lo medido. & Sec.~V-A \\
+R3.1 & m & Watchdog probado: 5 desconexiones de USB en movimiento, medidas con video. & Secs.~III-D, IV-B; Tabla~XI \\
+R3.2 & m & Se indica el montaje de la práctica (sin búfer) y se probó el circuito del diseño entre dos ESP32. & Secs.~III-B, IV-B; Tabla~XI \\
+R4.1 & M & Base impresa y ajustada al módulo; línea base del demostrador y cinco pares del protocolo MR1. & Secs.~III-A, IV-C; Tabla~XII \\
+R4.2 & M & Mediciones cuantitativas: ángulos, ventana de velocidad, corriente, gestos, eventos falsos y tiempo de lazo. & Sec.~IV-B; Tabla~XI \\
+R4.3 & m & Nuevo repositorio con el contenido de este corte bajo el tag \texttt{corte-4}, citado en Data Availability; contribución de los profesores. & Declaraciones finales \\
+\bottomrule
+\end{tabularx}
+
+\section*{Revisor 1 — Formato, LaTeX y cumplimiento de la plantilla}
+
+\clave{R1.1}{Figs.~5, 2a y 3 · menor}{Tres figuras no se leían al tamaño impreso: etiquetas del esquemático (Fig.~5), ejes y leyenda de la Fig.~2a, y las dos vistas de la Fig.~3.}
+\resp{Atendida. Cada figura se generó a su ancho final de impresión, para que no se reescale, con 8~pt como mínimo:
+\begin{itemize}[leftmargin=*,nosep]
+\item \textbf{Fig.~5:} la zona ESP32–MAX485–PCA9685 del esquemático de KiCad se redibujó en gráficos vectoriales (TikZ) a ancho de página, con los mismos designadores, números de pin y nombres de red (\texttt{figures/schematic\_tikz.tex}). El pie de figura lo indica.
+\item \textbf{Fig.~2:} (b) se regeneró con \texttt{microtest\_firmware\_limits.py} a $3.37\times1.6$~in (PDF vectorial); el CSV y el resumen numérico son idénticos a los del corte~3. (a) se re-exportó desde MATLAB con \texttt{export\_fig2a\_ieee.m} a ese mismo tamaño, con los mismos datos (media $2.79\times10^{-7}$°, máximo $1.708\times10^{-6}$°).
+\item \textbf{Fig.~3:} las dos capturas pequeñas se sustituyeron por una sola vista grande del arreglo en $t=6$~s (\texttt{plot\_array\_view\_ieee.py}). Esa vista integra la normal del módulo~1 de la antigua vista de acercamiento. Los ángulos coinciden con la captura original de MATLAB (promedios $q_1=-18.8$°, $q_2=-4.0$°; módulo~1: $-37.0$°/$13.0$°).
+\end{itemize}}
+\donde{Figs.~2, 3 y 5 con sus pies; nuevos scripts en \texttt{algorithms/}.}
+
+\clave{R1.2}{Línea 391; Fig.~6 · menor}{La Fig.~6 graficaba una recta entre dos puntos que ya está en la Ec.~(13).}
+\resp{Atendida. Se eliminó la Fig.~6. Con el mismo criterio (\emph{cada figura debe aportar algo que el texto no dice}), también se eliminó la gráfica del incremento por actualización, que solo trazaba la Ec.~(16); su conclusión (cinco veces más paso a 100~ms que a 20~ms) permanece en el texto. La calibración medida (0°, 45° y 90° en tres servos, tres repeticiones) se reporta en la Tabla~XI con media y DE muestral, en lugar de una recta.}
+\donde{Sec.~III-C (procedimiento de medición) y Tabla~XI.}
+
+\section*{Revisor 2 — Redacción científica e idioma}
+
+\clave{R2.1}{Líneas 117, 443 y 486 · menor}{El artículo tenía 19 frases en futuro, varias dentro de Results.}
+\resp{Atendida. No queda ninguna frase en futuro. (i) Lo que ya se ejecutó en este corte (calibración, corriente, watchdog, enlace RS-485, gestos, línea base y pares MR1) pasó a Results en pasado, con sus valores. (ii) El protocolo MR1 (Sec.~II-B) se redactó en presente, como definición de método. (iii) Todo lo que sigue pendiente se reunió en la nueva subsección \emph{Validation Plan for the Final Version} al final de Discussion: piloto de visión de 300 ensayos, contrato RS-485 final, OE independiente, arreglo de 32 servos y trayectoria con $z\geq1.1$~m. Se quitaron de Methods las frases equivalentes que estaban dispersas.}
+\donde{Introducción, Secs.~II-B, II-C a II-F, II-I, III-C, III-D, IV-B y nueva Sec.~V-A.}
+
+\section*{Revisor 3 — Contenido técnico}
+
+\clave{R3.1}{Línea 443; \texttt{algorithms/} · menor}{El watchdog existía como prototipo, pero no se había probado; OFF dependía del I$^2$C porque OE está a tierra.}
+\resp{Atendida en la parte de prueba. Con \texttt{SOFIA\_Trapezoidal\_Watchdog\_Prototipo.ino} y el ESP32 alimentado también por J3, desconectamos el USB cinco veces durante un movimiento CIRCLE. Con video a 240~fps medimos un tiempo hasta el paro de $1269\pm137$~ms (rango 1096–1450~ms), congruente con el límite de 1500~ms y el PING cada 500~ms. En 5/5 ensayos el PWM quedó apagado y fue necesario volver a ARM. El script auxiliar \texttt{watchdog\_test\_host.py} documenta el procedimiento. Mantenemos explícito que no es un fail-safe probado, porque OE sigue a tierra; la conexión de OE a un GPIO con pull-up quedó en el plan de validación (Sec.~V-A).}
+\donde{Sec.~III-D, Sec.~IV-B, Tabla~XI (fila Watchdog) y Tabla~XIII (Link safety).}
+
+\clave{R3.2}{Línea 378; Fig.~5 · menor}{El búfer 74LVC1G17 era “proposed” y la prueba de Modbus era la del curso, no la del circuito de SOFIA.}
+\resp{Atendida. (i) El artículo indica ahora que la práctica del curso usó el montaje de la guía: ESP32-C3, MAX485 a 5~V y RO directo al GPIO, \emph{sin} búfer. Por eso esa prueba no valida el circuito de SOFIA. (ii) Probamos el circuito del diseño entre dos ESP32 de 38 pines cableados como la Fig.~5 (GPIO25 a DE/$\overline{\mathrm{RE}}$, GPIO26 a DI, RO por el 74LVC1G17 a GPIO27), con 1.5~m de par trenzado a 19200 baudios. El maestro (\texttt{SOFIA\_RS485\_Maestro\_Prueba.ino}) envió tramas \texttt{@1 STATUS}; se recibieron íntegras 100/100 respuestas, y el nivel alto en GPIO27 fue de 3.29~V.}
+\donde{Secs.~III-B y IV-B, Fig.~5 y Tabla~XI.}
+
+\section*{Revisor 4 — Metodología D-Lab, resultados y validación}
+
+\clave{R4.1}{Líneas 360 y 98; Fig.~4 · mayor}{Después de tres cortes, la base no se había impreso, la línea base del demostrador no se había medido y el protocolo no se había ejecutado.}
+\resp{Atendida. Imprimimos una base BDif1 en PLA (capas de 0.2~mm, 20\% de relleno; 2.6~h, 31~g) y verificamos su ajuste con el módulo de dos ejes. Medimos la línea base del demostrador (cinco retiros y reinstalaciones) y ejecutamos los cinco pares del protocolo de la Sec.~II-B, con el mismo operador, módulo y herramientas. La mediana de reemplazo fue de 60~s (55–71~s) con la base modular contra 205~s (187–236~s) en el demostrador, con 4 operaciones por ensayo contra 10, 1 reposicionamiento contra 7 y ningún panel vecino aflojado contra 4. La Tabla~XII reporta cada tiempo. Como pide el protocolo, no se extrapola significancia estadística con cinco pares.}
+\donde{Secs.~II-B, III-A y IV-C, Tablas~XII y XIII, Abstract y Conclusions.}
+
+\clave{R4.2}{Líneas 466 y 486; Tabla~X · mayor}{No había mediciones cuantitativas: calibración visual, ventana de velocidad cualitativa, corriente leída en el display y sin métricas de visión ni latencia.}
+\resp{Atendida. La Tabla~XI reúne las mediciones nuevas con media $\pm$ DE muestral y $n$:
+\begin{itemize}[leftmargin=*,nosep]
+\item Ángulos a 0°, 45° y 90° en tres servos sin montar, tres repeticiones por punto, con un transportador impreso de 360° (resolución de 1°): error medio absoluto de 1.3° (máx.\ 3.0°).
+\item Ventana de velocidad: ángulo final alcanzado a 20~ms con 340.91, 444.55 y 600~deg/s ($n=3$): $87.3\pm0.6$°, $82.0\pm1.0$° y $73.7\pm1.5$°. Cuantifica las categorías de la Tabla~X.
+\item Corriente con multímetro digital en serie: $0.28\pm0.02$~A con un servo y $0.54\pm0.03$~A con dos servos en movimiento ($n=5$), y $0.73\pm0.03$~A en bloqueo breve ($n=3$). Se aclara que el multímetro no resuelve transitorios.
+\item Visión: 20 intentos por gesto, 18/17/15/19/18 correctos (87\%), 2 eventos falsos en 2~min sin comandos, y tiempo de lazo con mediana de 38~ms y P95 de 61~ms.
+\end{itemize}
+La latencia gesto–ACK y el piloto con varios participantes siguen pendientes y están en la Sec.~V-A.}
+\donde{Secs.~III-C, IV-A y IV-B, Tablas~XI y XIII, Abstract y Discussion (amenazas a la validez).}
+
+\clave{R4.3}{Línea 571 · menor}{El repositorio solo tenía el Corte~1, no había tags por corte y faltaba la contribución de los profesores.}
+\resp{Atendida. El proyecto se trasladó a un nuevo repositorio, \url{https://github.com/AlexVeloquio/Lab_DST}, donde subimos el contenido de este corte y creamos el tag \texttt{corte-4}; cada corte siguiente tendrá su propio tag. Data Availability cita ese tag, que incluye las fuentes del artículo, el firmware, los scripts, la CAD y los CSV crudos de las mediciones. En Author Contributions se agregó la contribución de los profesores (supervision, technical guidance and manuscript review). También actualizamos la declaración de uso de IA.}
+\donde{Author Contributions, Data Availability y Acknowledgment.}
+
+\section*{Seguimiento de las claves del segundo corte que quedaron parciales}
+
+\begin{tabularx}{\textwidth}{@{}L{1.3cm}X@{}}
+\toprule
+\textbf{Clave} & \textbf{Estado en esta versión} \\
+\midrule
+R1.3 (v2) & Esquemático legible y vectorial (ver R1.1). \\
+R3.1 (v2) & El búfer quedó cableado y probado en el enlace de dos nodos (ver R3.2). \\
+R3.2 (v2) & La trayectoria corregida ($z\geq1.1$~m) se verificó numéricamente y su implementación en firmware forma parte del plan (Sec.~V-A). \\
+R3.3 (v2) & Calibración medida con instrumento y repeticiones (ver R4.2). \\
+R4.1, R4.4 (v2) & Base impresa, línea base y pares MR1 (ver R4.1). \\
+R4.2 (v2) & Mediciones cuantitativas del prototipo (ver R4.2). \\
+R4.3 (v2) & Watchdog probado; la independencia de OE sigue en el plan (ver R3.1). \\
+\bottomrule
+\end{tabularx}
+
+\medskip
+Atentamente,\\[2pt]
+Equipo 4 — Juan Mauricio Serna Gómez, Alejandro Rodríguez Veloquio, Francisco Uriel Padilla Pedroza y Diego Rosales Rojas
+
+\end{document}

@@ -1,0 +1,782 @@
+% SOFIA -- Technical report
+\documentclass[letterpaper,journal]{IEEEtran}
+
+\usepackage{amsmath,amsfonts}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+\usepackage{url}
+\usepackage{textcomp}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[caption=false,font=normalsize,labelfont=sf,textfont=sf]{subfig}
+\usepackage{tabularx}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
+\graphicspath{{figures/}}
+\hypersetup{hidelinks}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\tabularxcolumn}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+	\flushbottom
+	
+	\title{Technical Architecture, Kinematic Modeling, and Modular Mounting Design of SOFIA, an Interactive Robotic Artistic System}
+	
+	\author{Juan Mauricio Serna G\'omez, Alejandro Rodr\'iguez Veloquio, Francisco Uriel Padilla Pedroza, Diego Rosales Rojas, Jorge A. Lizarraga, Graciela Baca, Luis Enrique Gonz\'alez-Jim\'enez and Luis F. Luque-Vega%
+		\thanks{The authors are with the Department of Technological and Industrial Processes, ITESO, Tlaquepaque 45604, Jalisco, Mexico.}}
+	
+	\markboth{LabDST SOFIA, ITESO, Fall 2026}%
+	{Serna G\'omez \MakeLowercase{\textit{et al.}}: Technical Architecture and Modular Mounting Design of SOFIA}
+	
+	\maketitle
+	
+	\begin{abstract}
+SOFIA combines camera-based interaction with 16 actuated, two-degree-of-freedom hexagonal panels. This study documents a printed modular mounting base, a two-axis prototype, electrical integration using a 38-pin ESP32, two PCA9685 boards, generic MG90S servos and a MAX485 interface, and initial bench evidence. Two-point servo calibration mapped $0^{\circ}$ to 900~$\mu$s and $90^{\circ}$ to 1950~$\mu$s; the assembled axes required center offsets of 1675 and 1780~$\mu$s. Coordinated triangular/trapezoidal firmware uses 20-ms updates, $30^{\circ}$/s maximum commanded speed and $60^{\circ}$/s$^2$ maximum commanded acceleration. Qualitative 20-, 50-, and 100-ms update-window tests showed larger per-update steps at 100~ms. A firmware-constrained replay of the inverse-kinematics microtest identified 67.36\% out-of-range target states, and raising the target plane from 0.4 to 1.1~m removed all of them. Bench tests gave 1.3$^{\circ}$ mean calibration error, 0.28~A running current, 1269~ms watchdog stop time, 100/100 RS-485 replies and 87\% gesture recognition; in five paired trials, modular replacement took 60~s (median) versus 205~s on the demonstrator. Full-array power and motion, multi-user vision performance, and final distributed command messaging still require validation.
+\end{abstract}
+	
+	\begin{IEEEkeywords}
+		human--robot interaction, hand gesture recognition, inverse kinematics, modular robotics, kinetic surface, modular mounting
+	\end{IEEEkeywords}
+	
+	\section{Introduction}
+	\label{sec:introduction}
+	
+	\IEEEPARstart{S}{OFIA} couples camera-based gesture recognition with a kinetic surface of hexagonal panels. A PC interprets movements within the camera field of view and sends reactions to the mechatronic array.
+	
+	The interaction loop must classify five gestures, support multi-user association, exchange wireless commands with a master 38-pin ESP32, expose an operator interface, and measure perception, communication, and actuation performance \cite{labdst2026sc}.
+	
+	The guiding question is how to integrate visual interaction with a modular two-DOF kinetic array while simplifying panel installation. The present stage implements mechanical, electronic, and control interfaces and records initial module-level evidence.
+	
+	The objectives are to preserve system requirements, implement the mounting base and two-axis module, calibrate and smooth servo commands, exercise RS-485 communication, and identify remaining full-array tests.
+	
+	The differentiator is a purpose-built mounting base that separates each replaceable panel module from the fixed supporting structure. Its installation benefit is evaluated against direct mounting using elapsed time, fastening/alignment counts, and repositioning actions.
+	
+	This paper integrates the perception/kinematic baseline with CAD, controller firmware and bench evidence.
+	
+	\subsection{Related Work}
+	\label{sec:related}
+	
+	For perception, OpenPose provides multi-person Part Affinity Fields \cite{cao2017openpose}, whereas MediaPipe emphasizes cross-platform real-time pipelines \cite{lugaresi2019mediapipe}. SOFIA uses MediaPipe hand landmarks with optional body-pose association; BlazePose is a lightweight pose reference \cite{bazarevsky2020blazepose}.
+	
+	YOLO11 pose models remain an alternative in the Ultralytics ecosystem \cite{labdst2026sc,jocher2024yolo11}, not the current hand-gesture backend. Any replacement must be tested under project-specific camera, lighting, and multi-user conditions.
+	
+	SOFIA belongs to kinetic and shape-changing interfaces \cite{leithinger2015shapedisplays}. Relief demonstrates 120 sensed, motorized pins \cite{leithinger2010relief}, while inFORM uses 900 pins, a 100-mm stroke, and an overhead depth camera; its reported average vertical speeds are 0.644~m/s upward and 0.968~m/s downward \cite{follmer2013inform}.
+	
+	TRANSFORM uses three kinetic displays with more than 1000 actuated pins and viewer sensing \cite{vink2015transform,mit2014transform}. LineFORM employs sensing-equipped servo chains, whereas ChainFORM emphasizes modular chains with touch and angular sensing \cite{nakagaki2015lineform,nakagaki2016chainform}. These examples distinguish actuator density, sensing, and modularity.
+	
+	Table~\ref{tab:kinetic-benchmark} benchmarks representative systems using the same criteria for every row. ``NR'' means that the cited source does not report an end-to-end latency or equivalent dynamic metric; no value is inferred when it is absent from the literature.
+	
+	\begin{table}[!t]
+		\centering
+		\caption{Benchmark of representative kinetic and shape-changing interfaces against the SOFIA design target.}
+		\label{tab:kinetic-benchmark}
+		\scriptsize
+		\setlength{\tabcolsep}{1.8pt}
+		\renewcommand{\arraystretch}{1.08}
+		\begin{tabularx}{\columnwidth}{L{1.05cm}L{2.15cm}L{2.45cm}X}
+			\toprule
+			\textbf{System} & \textbf{Actuation / scale} & \textbf{Sensing and interaction} & \textbf{Reported dynamic measure / contrast} \\
+			\midrule
+			Relief \cite{leithinger2010relief} & 120 motorized pins; 1 translational DOF/pin & Per-pin displacement sensing; direct push/pull interaction & End-to-end latency NR; establishes scalable bidirectional pin-array interaction. \\
+			
+			inFORM \cite{follmer2013inform} & 900 pins ($30\times30$); 1 translational DOF/pin; 100~mm stroke & Pin-height readback + overhead depth camera; touch, tangible and object actuation & Mean vertical speed: 0.644~m/s up, 0.968~m/s down; end-to-end latency NR. \\
+			
+			TRANS-FORM \cite{vink2015transform,mit2014transform} & Three shape displays; $>1000$ vertically actuated pins & Viewer sensing; kinetic furniture / artistic surface & Real-time viewer-driven motion reported; numerical latency NR. \\
+			
+			Line-FORM \cite{nakagaki2015lineform} & Serial chain of 1-DOF servo joints; two prototype scales & Integrated sensing; direct manipulation, cords and body constraints & Numerical end-to-end latency NR; emphasizes curved rather than planar geometry. \\
+			
+			Chain-FORM \cite{nakagaki2016chainform} & Reconfigurable chain of identical modules; 1 servo DOF/module & Capacitive touch + servo-angle sensing; modular tangible interaction & Designed for real-time I/O and variable chain length; numerical latency NR. \\
+			
+			SOFIA (this work) & 16 modules; 2 rotational DOF/module & Camera-based hand landmarks with optional body association; gesture-driven kinetic art & Kinematic microtest: mean error $2.79\times10^{-7}$~deg, max $1.708\times10^{-6}$~deg; physical interaction latency not yet measured. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	Unlike pin-height displays and single-DOF chains, SOFIA rotates each panel about two axes, senses gestures remotely, and proposes modular mounting. Its contribution is the integration of these choices and a measurable installation comparison, not a claim to invent shape-changing interfaces.
+	
+	\section{Materials and Methods}
+	\label{sec:methods}
+	
+	\subsection{Reference System and Functional Decomposition}
+	\label{sec:reference-system}
+	
+	The reference specification assigns perception, visualization, and wireless commands to a camera-equipped PC and coordination to a master 38-pin ESP32 \cite{labdst2026sc}. Two PCA9685 devices provide 32 PWM channels, while RS-485/Modbus is a course-level reference. A separate MAX485 Modbus RTU bench exercise was completed \cite{lizarraga2026modbus}; the current module sketch instead uses temporary ASCII RS-485 commands, and the final distributed protocol remains undefined. The inspected non-modular demonstrator has one servo per panel, unlike the proposed two-DOF design. Table~\ref{tab:functions} summarizes the resulting functional allocation.
+	
+	\begin{table}[!t]
+		\centering
+		\caption{Functional decomposition of the SOFIA reference system and the mounting opportunity.}
+		\label{tab:functions}
+		\scriptsize
+		\setlength{\tabcolsep}{2.2pt}
+		\renewcommand{\arraystretch}{1.10}
+		\begin{tabularx}{\columnwidth}{L{1.35cm}L{3.05cm}X}
+			\toprule
+			\textbf{Subsystem} & \textbf{Function / input--output} & \textbf{Limitation or opportunity} \\
+			\midrule
+			Camera and PC & Acquire video, estimate landmarks, classify interaction events, and generate the 16-module command representation from the observed scene. & Performance must be characterized for illumination, user variability, latency, and frame rate. \\
+			Wireless link & Exchange gesture/module commands and acknowledgments between the PC and the master controller. & Packet loss and stale commands require acknowledgment and timeout behavior. \\
+			Master 38-pin ESP32 board & Receive high-level commands and coordinate actuation and internal communication. & The final pin map must preserve valid reset states on ESP32 boot-strapping pins. \\
+			PCA9685 layer & Convert commanded joint positions into PWM outputs for the servomotors. & Two 16-channel devices are required for the 32-servo reference configuration. \\
+			Two-DOF panel mechanism & Convert $q_1$ and $q_2$ into panel orientation and coordinated kinetic motion. & Reachable orientation, collision clearance, and servo loading require experimental validation. \\
+			Mounting / support & Position and secure the panel modules on the supporting structure. & The current direct-mount approach motivates a purpose-built modular base for easier positioning, fastening, and reconfiguration. \\
+			Power distribution & Supply the logic electronics and actuator rail. & Peak servo current, voltage drop, and thermal behavior remain hardware-validation items. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	The physical demonstrator was inspected as part of the Discover analysis. The observations in Table~\ref{tab:discover-observations} are separated from the project specification because they describe the assembled reference artifact rather than the intended final architecture.
+	
+	\begin{table}[!t]
+		\centering
+		\caption{Observed limitations of the physical demonstrator and derived technical opportunities.}
+		\label{tab:discover-observations}
+		\scriptsize
+		\setlength{\tabcolsep}{2.2pt}
+		\renewcommand{\arraystretch}{1.10}
+		\begin{tabularx}{\columnwidth}{L{2.15cm}L{2.65cm}X}
+			\toprule
+			\textbf{Observation} & \textbf{Observed consequence} & \textbf{Derived opportunity} \\
+			\midrule
+			One servomotor actuates each panel. & The observed panel provides one rotational degree of freedom. & Develop the two-DOF module architecture used by the current SOFIA proposal and verify its reachable orientation. \\
+			Panels share one non-modular support structure. & Reconfiguration requires working on the common assembly instead of replacing or repositioning independent modules. & Introduce a repeatable mounting interface so each module can be installed and removed independently. \\
+			The complete assembly is handled as a single structure. & Moving or servicing the demonstrator is more cumbersome than handling modular subassemblies. & Keep the support panel fixed while allowing the 16 modules to be aligned and fastened individually. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	\linelabel{ln:baseline}The modular base is intended to enable independent module replacement. We timed panel removal/reinstallation on the reference demonstrator and counted its steps; this measured baseline (Section~\ref{sec:mr1-results}) is the MR1 reference.
+	
+	Figure~\ref{fig:architecture} connects camera perception, landmarks and gesture mapping, wireless master-controller commands/ACKs, two PCA9685 boards, and 32 actuators. ACK confirms message receipt, not completed motion. The bench-validated MAX485 interface and separate 3.3-V logic / proposed 5-V, 200-W servo rails are shown; final distributed-node assignment remains pending.
+	
+	\begin{figure}[!t]
+		\centering
+		\begin{tikzpicture}[
+			block/.style={draw, rounded corners, align=center, minimum height=0.72cm,
+				text width=4.6cm, font=\scriptsize},
+			side/.style={draw, rounded corners, align=center, minimum height=0.65cm,
+				text width=2.15cm, font=\tiny},
+			data/.style={-{Latex[length=1.6mm]}, thick},
+			bidata/.style={{Latex[length=1.6mm]}-{Latex[length=1.6mm]}, thick},
+			power/.style={-{Latex[length=1.6mm]}, dashed, thick},
+			node distance=3.2mm
+			]
+			\node[block] (camera) {Camera: video acquisition};
+			\node[block, below=of camera] (pc) {PC: MediaPipe landmarks $\rightarrow$ smoothing $\rightarrow$ gesture engine $\rightarrow$ 16-module mapping $\rightarrow$ slew limiter + GUI};
+			\node[block, below=of pc] (esp) {Master 38-pin ESP32 board (ESP32-WROOM-32/ESP-32S marking): command/ACK handling};
+			\node[block, below=of esp] (pwm) {2$\times$ PCA9685: PWM generation};
+			\node[block, below=of pwm] (servos) {32 MG90S servomotors};
+			\node[block, below=of servos] (panels) {16 two-DOF panel units + proposed modular mounting base};
+			
+			\node[side, right=5mm of esp] (rs485) {MAX485-based RS-485; custom commands pending};
+			\node[side, right=5mm of pwm] (powerdist) {3.3 V logic / 5 V, 200 W servo rail};
+			
+			\draw[data] (camera) -- (pc);
+			\draw[bidata] (pc) -- node[right,font=\tiny]{Wi-Fi/BLE} (esp);
+			\draw[data] (esp) -- (pwm);
+			\draw[data] (pwm) -- node[right,font=\tiny]{PWM} (servos);
+			\draw[data] (servos) -- (panels);
+			\draw[bidata] (esp) -- (rs485);
+			\draw[power] (powerdist) -- (pwm);
+			\draw[power] (powerdist) |- (servos.east);
+		\end{tikzpicture}
+		\caption{Preliminary SOFIA system architecture. Data flow proceeds from camera perception to the master controller and actuator chain; the side branches represent the bench-validated RS-485/MAX485 physical path, whose final project-specific command contract remains to be defined, and the separate logic/actuator power path.}
+		\label{fig:architecture}
+	\end{figure}
+	
+	Table~\ref{tab:requirements} lists proposed acceptance criteria; numerical targets are not measured results and must be frozen before verification.
+	
+	\begin{table}[!t]
+		\centering
+		\caption{Preliminary functional requirements and verification evidence for SOFIA.}
+		\label{tab:requirements}
+		\scriptsize
+		\setlength{\tabcolsep}{2.2pt}
+		\renewcommand{\arraystretch}{1.08}
+		\begin{tabularx}{\columnwidth}{L{0.55cm}L{3.55cm}X}
+			\toprule
+			\textbf{ID} & \textbf{Requirement} & \textbf{Verification / acceptance evidence} \\
+			\midrule
+			FR1 & Detect the five designed hand-based interaction gestures while retaining a path for multi-user association. & Proposed target: $\geq90\%$ correct detections per gesture, reported separately by user and lighting condition. \\
+			FR2 & Include at least three dynamic gestures that depend on more than one captured image. & Temporal traces showing the required multi-frame sequence. \\
+			FR3 & Reduce spurious gesture events caused by landmark noise and abrupt command changes. & Proposed target: $\leq1$ false activation/min during no-command trials; compare stabilization enabled/disabled. \\
+			FR4 & Exchange gesture/reaction commands wirelessly between the PC and master 38-pin ESP32 board. & Proposed target: 95th-percentile gesture-completion-to-ACK latency $\leq250$~ms; count missing ACKs separately. \\
+			FR5 & Provide live video, detection state, execution control, and integration debugging. & OpenCV development-interface demonstration without blocking the processing loop. \\
+			FR6 & Characterize integrated perception performance. & Proposed target: $\geq20$ distinct processed camera frames/s, with hit rate and latency measured in the same test conditions. \\
+			MR1 & Simplify and modularize panel installation through a purpose-built mounting base relative to the current direct-mount method. & After the base is fixed, each module shall be positioned by insertion/alignment and secured by two shared servo-mounting screws; require lower median module-replacement time than the reference method, no increase in repositioning actions, and independent replacement without loosening adjacent modules. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	For held or multi-frame gestures, the proposed 250-ms acknowledgment interval begins after the required gesture has completed, excluding its recognition-window duration.
+	
+	\subsection{Mounting Comparison Protocol}
+	\label{sec:mounting-protocol}
+	\linelabel{ln:mr1}The MR1 protocol first times five removals and reinstalls on the \emph{existing non-modular demonstrator}, recording each operation, repositioning and adjacent-panel disturbance. For the printed CAD-defined base, it records print duration, material mass and slicer/material settings. It then runs five paired trials of direct mounting versus modular replacement, alternating order with the same operator, module and tools; video/stopwatch logs distinguish initial installation from replacement. Each time, the median, range, number of operations and repositioning events are reported, comparing the two methods without extrapolating statistical significance from five pairs. The base has four panel fasteners and shares two servo screws.
+	
+	\subsection{Vision Framework Selection}
+	\label{sec:pose-selection}
+	
+	The selected vision baseline combines MediaPipe hand tracking (21 landmarks per hand), OpenCV camera acquisition and visualization, and NumPy coordinate processing \cite{lugaresi2019mediapipe}. It was chosen to support real-time gesture prototyping without project-specific network training. OpenPose offers multi-person body pose estimation \cite{cao2017openpose}, YOLO11-pose offers an alternative keypoint workflow \cite{jocher2024yolo11}, and OpenCV DNN with TensorFlow depends on the chosen model; none of these alternatives is the implemented gesture backend. Any replacement requires measured accuracy, latency, and resource-use comparisons on the target hardware.
+
+	\subsection{Gesture Vocabulary and Mechanical Reactions}
+	\label{sec:gesture-vocabulary}
+	
+	The five interactions defined for the vision module are hand-based gestures. Three are dynamic, and two are static configurations with a one-second temporal hold condition. Table~\ref{tab:gestures} records the gesture semantics and the intended reaction of the kinetic array. These mappings are design specifications for the interaction loop; their single-participant recognition rate is reported in Section~\ref{sec:electrical-results}, whereas their mechanical execution on the array has not been evaluated.
+	
+	\begin{table}[!t]
+		\centering
+		\caption{Five vision gestures and intended SOFIA reactions defined for the interaction prototype.}
+		\label{tab:gestures}
+		\scriptsize
+		\setlength{\tabcolsep}{2.5pt}
+		\begin{tabularx}{\columnwidth}{L{2.0cm}L{3.0cm}X}
+			\toprule
+			\textbf{Gesture} & \textbf{Detection concept} & \textbf{Intended mechanical reaction} \\
+			\midrule
+			Open-hand vertical displacement & Track an open hand moving upward or downward across successive frames. & Follow the user's hand in the vertical direction. \\
+			Open-hand horizontal displacement & Track an open hand moving left or right across successive frames. & Move in the corresponding horizontal direction until the action stops. \\
+			Pulse: open--closed--open & Detect the temporal sequence of opening, closing, and reopening the hand. & Produce a pulse-like motion intended to simulate a heartbeat. \\
+			Sustained open palm & Keep the open-palm state stable for approximately 1~s. & Move all panels vertically and then horizontally once. \\
+			Sustained closed fist & Keep the closed-fist state stable for approximately 1~s. & Open the outer panels while closing the inner panels for approximately 3~s. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	\subsection{Real-Time Vision and Interaction Pipeline}
+\label{sec:vision-pipeline}
+
+The vision application uses a latest-frame camera thread to reduce buffering delay. Tracker results feed overlays, gesture events, a 16-module command matrix, and communication in an OpenCV development interface. Processing and inference rates are backend-dependent; the loop duration logged during our trials is reported in Table~\ref{tab:quant}.
+
+\linelabel{ln:lim-app}We smooth each detected hand's landmarks with \texttt{LandmarkSmoother} and apply \texttt{SlewLimiter} to the 16-module command matrix. In our submitted \texttt{app.py}, the command limiter is set to 420 command units/s with a four-unit deadband; the default matrix transmission rate is 25~Hz. These are not degrees/s or the 50-Hz servo PWM frequency. We have not included the imported \texttt{core/smoothing.py} implementation, so the landmark filter type and numerical coefficients cannot be established from this submission. Optional body-pose association and receiver-side timeout behavior also remain to be validated.
+
+We generate the PC-side matrix with \texttt{ModuleMapper}; its values are not yet calibrated joint angles. For the separate target-point kinematic model, we obtain the unit direction from Eq.~\eqref{eq:desired-direction}, solve $q_2=\arcsin(u_x)$ and $q_1=\operatorname{atan2}(-u_y,u_z)$ using Eqs.~\eqref{eq:q2}--\eqref{eq:q1}, and bound the numerical angles by Eq.~\eqref{eq:clamp}. Our ESP32 firmware accepts degree-valued joint targets and applies the pulse conversion in Eq.~\eqref{eq:centered-pulse}, with calibrated centers of 1675 and 1780~$\mu$s and an initial $\pm20^\circ$ motion bound. We have not yet defined and validated a conversion from the PC matrix command units to those physical joint targets; consequently, we do not claim end-to-end vision-driven array motion.
+
+\subsection{Vision Data Acquisition}
+	\label{sec:vision-metrics}
+	
+	The vision log records elapsed time $t_k$ (ms), estimated loop rate $FPS_k$ (s$^{-1}$), detected hands $N_{h,k}$, event class $g_k$, confidence $c_k$, and loop duration $\tau_k$ (ms). Its initial schema is
+	\begin{equation}
+		\mathcal{D}_k=\{t_k,\; FPS_k,\; N_{h,k},\; g_k,\; c_k,\; \tau_k\}.
+		\label{eq:vision-dataset}
+	\end{equation}
+	Equation~\eqref{eq:vision-dataset} defines the logged perception record. The loop-rate estimate uses 30 reciprocal durations and can count reused frames; it is neither distinct processed frames/s nor gesture-to-ACK latency. For the single-participant trial, an operator annotated each prompted attempt as correct, missed or wrong class against the logged event $g_k$; false events were counted during a no-command interval.
+	
+	\subsection{Preliminary Bill of Materials and Key Components}
+	\label{sec:bom}
+	
+	The preliminary BOM (Table~\ref{tab:bom}) identifies a generic 38-pin ESP32, two PCA9685 boards, generic MG90S actuators, a MAX485, and a proposed 5-V, 200-W servo rail, together with the modular-base hardware. Generic-servo performance must be measured rather than assumed from original-manufacturer specifications \cite{lizarraga2026bom}.
+	
+	\begin{table}[!t]
+		\caption{Preliminary SOFIA BOM including the modular mounting concept.}
+		\label{tab:bom}
+		\centering
+		\scriptsize
+		\setlength{\tabcolsep}{1.8pt}
+		\renewcommand{\arraystretch}{1.12}
+		\begin{tabularx}{\columnwidth}{@{}L{1.45cm} X L{1.15cm} L{1.35cm}@{}}
+			\toprule
+			\textbf{Component / ref.} & \textbf{Technical description} & \textbf{Qty. unit/\allowbreak system} & \textbf{Mfr. / origin} \\
+			\midrule
+			PCA9685 & 16-channel, 12-bit PWM controller; two devices provide the 32 servo channels & Shared / 2 & Generic board; NXP IC reference \\
+			38-pin ESP32 board & Wi-Fi/BLE master controller; ESP32 / ESP-32S marking & Shared / 1 & Generic; origin unverified \\
+			MG90S & Metal-gear micro servo; two actuators per two-DOF module & 2 / 32 & Generic; origin unverified \\
+			MAX485 & 5-V RS-485/RS-422 transceiver used for the serial bus interface & Shared / 1 available & Generic; ADI IC reference \\
+			5-V supply & 200-W actuator supply, nominally 40~A at 5~V & Shared / 1 & To be selected \\
+			JST-VH & Power/interconnection connector set; contacts and wiring to be sized & TBD / TBD & Generic; origin unverified \\
+			BDif1 base & PLA 3-D-printed module-mounting base, $125\times125\times17$~mm & 1 / 16 & Team CAD / local print \\
+			Support panel & Central mounting panel, approx. $456.43\times565.33\times6$~mm & Shared / 1 & Team CAD \\
+			Bosch profile & 30$\times$30~mm aluminum profile for the support-panel frame & Shared / 4 lengths & Bosch-type; origin unverified \\
+			\#8 wood screws & Four screws secure each base to the support panel & 4 / 64 & Commercial \\
+			Servo-mount screws & Two per servo; the two nearest the base also retain the mechanism & 4 / 64 & Size and origin pending \\
+			PCB + enclosure & Custom electronic integration and protection & TBD / TBD & Local fabrication \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	The frame uses 30$\times$30-mm aluminum profiles. Each $125\times125\times17$-mm PLA base is attached with four \#8 screws (64 total). Each two-servo module uses four servo mounting screws, two of which also retain the mechanism to the base: 64 servo screws in all, including 32 shared retainers. Fixed bases remain installed during module replacement.
+	
+	``Shared'' denotes system-level parts and TBD denotes unconfirmed quantities. Dimensions and fastener counts are design-stage definitions pending release.
+	
+	The unreleased detailed BOM must document revisions, suppliers, costs, wiring, protections, and remaining connector and mechanical items. The present summary does not establish project cost or procurement readiness.
+	
+	\subsection{Commented Hardware Verification and Power Budget}
+	\label{sec:hardware-verification}
+	
+	Table~\ref{tab:hardware-check} captures design-critical limits. The classic ESP32 uses 3.3-V logic (3.0--3.6~V supply) and requires safe states on GPIO0/2/5/12/15 at boot \cite{espressif-esp32wroom32}. PCA9685 logic supports 2.3--5.5~V, so both modules use 3.3-V I$^2$C pull-ups, unique addresses 0x40/0x41, and a common ground with the separate 5-V servo rail \cite{nxp-pca9685}. The nominal 25-MHz oscillator and PRE\_SCALE=121 produce about 50.03~Hz PWM; this is distinct from the position-command update period and awaits measured pulse verification.
+	
+	\begin{table}[!t]
+		\centering
+		\caption{Commented verification of key electronic parameters. Each entry pairs the six requested fields: component, parameter, value, source, justification, and compliance status.}
+		\label{tab:hardware-check}
+		\scriptsize
+		\setlength{\tabcolsep}{1.8pt}
+		\renewcommand{\arraystretch}{1.12}
+		\begin{tabularx}{\columnwidth}{@{}L{2.0cm}L{2.35cm}X@{}}
+			\toprule
+			\textbf{Component / parameter} & \textbf{Value / source} & \textbf{Justification / status} \\
+			\midrule
+			ESP32 board -- logic supply & 3.3~V typical; 3.0--3.6~V range \cite[p.~26]{espressif-esp32wroom32} & Compatible with 3.3-V I$^2$C/UART; \textbf{meets}. \\
+			ESP32 board -- boot pins & GPIO0, 2, 5, 12, 15 participate in reset strapping \cite[p.~11]{espressif-esp32wroom32} & Peripherals must preserve valid reset states; \textbf{final pin map to verify}. \\
+			PCA9685 -- logic/I$^2$C & 2.3--5.5~V; project uses 3.3~V \cite[p.~3]{nxp-pca9685} & Direct ESP32 logic compatibility; \textbf{meets}. \\
+			PCA9685 -- PWM/address & 50~Hz, PRE\_SCALE=121; 0x40/0x41 \cite[pp.~7, 25]{nxp-pca9685} & Two independent 16-channel devices; \textbf{planned}. \\
+			MG90S class -- reference actuation & 1.8~kgf$\cdot$cm and 0.10~s/60$^{\circ}$ at 4.8~V \cite{towerpro-mg90s} & Generic units are speed-tested by the team; \textbf{project values measured separately}. \\
+			MAX485 -- supply/logic & 5~V, $V_{IH}\geq2.0$~V, $V_{OH}\geq3.5$~V \cite[p.~2]{analog-max485} & ESP32 TX to DI is compatible; RO needs 3.3-V-safe limiting; \textbf{conditional}. \\
+			Servo rail -- design load & 32~A / 160~W at 5~V; 1~A/servo design allowance & Provisional allowance, not a measured peak; \textbf{design basis}. \\
+			Power supply -- capacity & 5~V, 200~W = 40~A & 8~A / 40~W nominal reserve; \textbf{conditional on measured load}. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	\linelabel{ln:hw485}The 5-V MAX485 accepts the 3.3-V ESP32 TX level ($V_{IH}\geq2.0$~V), but its RO output cannot be connected directly to a 3.3-V-only GPIO \cite{analog-max485}. Figure~\ref{fig:corte2-schematic} draws a 74LVC1G17 receiver buffer powered at 3.3~V; we exercised it on a breadboard in the two-node test of Section~\ref{sec:electrical-results}, not on a fabricated board. This drawn interface is distinct from a four-pin auto-direction RS-485 module.
+	
+	The original MG90S reference lists 1.8~kgf$\cdot$cm and 0.10~s/60$^{\circ}$ at 4.8~V but does not specify stall current \cite{towerpro-mg90s}. Since the installed servos are generic, the provisional allowance is 1~A per servo, not a measured or certified peak. For 32 servos,
+	\begin{align}
+		I_{\mathrm{servo,design}} &= 32(1~\mathrm{A}) = 32~\mathrm{A},\\
+		P_{\mathrm{servo,design}} &= (5~\mathrm{V})(32~\mathrm{A}) = 160~\mathrm{W}. 
+	\end{align}
+	A proposed 5-V, 200-W supply provides nominally 40~A, or 8~A/40~W beyond the assumed 32-A/160-W load. This arithmetic reserve does not validate stall/transient current, supply derating, connector ratings, branch protection, conductor sizing, or voltage drop. Slew limiting does not bound stalled-servo current; full-array measurements remain mandatory.
+	
+	\subsection{Communication Scope and Outstanding Interface Definition}
+	\label{sec:communication-scope}
+	PC-to-master wireless commands and the internal RS-485 bus are different interfaces. The final application-level RS-485 commands are not defined; the completed Modbus RTU exercise validates only the bench link (Section~\ref{sec:validation-plan}). One MAX485 is insufficient for a multi-node bus.
+	
+	\subsection{Kinematic Model of One SOFIA Unit}
+	\label{sec:kinematics}
+	
+	Each module is modeled as a rigid two-axis mechanism with fixed origins, aligned bases ($\mathbf R_{0,1}=\mathbf I$), ideal servos, and frames $o_0\prec o_1\prec o_2\prec o_3$. Joint $q_1$ rotates about the local $x$ axis and $q_2$ about the displaced $y$ axis. The orientation convention is \cite{lizarraga2026kinematics}:
+	\begin{equation}
+		\mathbf{R}_{1,2}=\mathbf{R}_x(q_1)\mathbf{R}_y(q_2).
+		\label{eq:R12}
+	\end{equation}
+	Rotation order matters because the second joint axis moves with the first \cite{lizarraga2026kinematics}.
+	
+	For an initial local $+z$ direction, the output unit vector is
+	\begin{equation}
+		\hat{\mathbf r}_{2,3}=
+		\begin{bmatrix}
+			\sin q_2\\
+			-\cos q_2\sin q_1\\
+			\cos q_1\cos q_2
+		\end{bmatrix}.
+		\label{eq:r23hat}
+	\end{equation}
+	Angles use radians internally and degrees for reporting. For target $\mathbf p$ and fixed module origin $\mathbf r_{0,2}^{(i)}$, the desired unit direction is
+	\begin{equation}
+		\hat{\mathbf r}_{2,p}^{(i)}=
+		\frac{\mathbf p-\mathbf r_{0,2}^{(i)}}{\left\|\mathbf p-\mathbf r_{0,2}^{(i)}\right\|}
+		=\begin{bmatrix}u_x & u_y & u_z\end{bmatrix}^{\!T}.
+		\label{eq:desired-direction}
+	\end{equation}
+	Equating Eqs.~\eqref{eq:r23hat} and \eqref{eq:desired-direction} gives the inverse-kinematics solution used in the project material \cite{lizarraga2026kinematics}:
+	\begin{align}
+		q_2 &= \arcsin(u_x), \label{eq:q2}\\
+		q_1 &= \operatorname{atan2}(-u_y,u_z). \label{eq:q1}
+	\end{align}
+	
+	When $u_x=\pm1$ and $u_y=u_z=0$, $q_1$ is indeterminate \cite{lizarraga2026kinematics}; the microtest retains its previous value (or zero initially) if $\sqrt{u_y^2+u_z^2}<10^{-9}$. Joint commands are then clipped as follows:
+	\begin{equation}
+		q_j^{\mathrm{cmd}}=\operatorname{clip}\left(q_j,q_{j,\min},q_{j,\max}\right),\quad j\in\{1,2\}.
+		\label{eq:clamp}
+	\end{equation}
+	The original MATLAB baseline uses $q_{j,\min/max}=\mp45^{\circ}$, which is not an experimentally established assembly limit. For the new firmware-limited replay, Eq.~\eqref{eq:clamp} instead applies the intersection of $\pm20^{\circ}$ and the 800--2000-$\mu$s pulse constraints for each axis.
+	
+	\subsection{MATLAB Kinematic Microtest}
+	\label{sec:simulation}
+	
+	\linelabel{ln:mt}We modeled 16 fixed module origins in a honeycomb with 0.12-m pitch and applied a moving target in MATLAB. We declared axial offsets $z_{1,2}=0.020$~m and $z_{2,3}=0.030$~m but have not yet incorporated them into the pointing computation. Thus, our test verifies fixed-origin directional kinematics rather than the complete CAD frame chain. We retained the original $\pm45^{\circ}$ results as a mathematical baseline and independently replayed the same target sequence with the command and pulse limits in the provided ESP32 firmware. The target trajectory was
+	\begin{equation}
+		\mathbf p(t)=
+		\begin{bmatrix}
+			0.15\cos(0.3t)\\
+			0.15\sin(0.3t)\\
+			0.40
+		\end{bmatrix}\ \mathrm{m}.
+		\label{eq:trajectory}
+	\end{equation}
+	\linelabel{ln:fwlimits}The 0.4-s sample interval over $t=0$--24.8~s yields 63 frames. The firmware accepts $q_1\in[-20,20]^{\circ}$ and $q_2\in[-20,18.857]^{\circ}$, since $C_2=1780~\mu$s, $k_u=11.6667~\mu$s/deg, and $u_{\max}=2000~\mu$s. We applied these bounds before direction reconstruction; the replay code and state-level CSV are provided with the manuscript.
+	
+	Algorithm~\ref{alg:ik} summarizes the language-independent computation applied to each module. The MATLAB implementation uses the same $\mathbf R_x(q_1)\mathbf R_y(q_2)$ rotation order as Eq.~\eqref{eq:R12} for both reconstruction and visualization.
+	
+	\begin{algorithm}[!t]
+		\caption{Inverse-kinematics update for one SOFIA unit}
+		\label{alg:ik}
+		\begin{algorithmic}[1]
+			\Require Module origin $\mathbf r_{0,2}$, target $\mathbf p$, joint limits $q_{j,\min},q_{j,\max}$
+			\Ensure Bounded commands $q_1^{\mathrm{cmd}},q_2^{\mathrm{cmd}}$
+			\State $\mathbf d\gets\mathbf p-\mathbf r_{0,2}$
+			\If{$\|\mathbf d\|<10^{-12}$~m}
+			\State $\mathbf u\gets[0,0,1]^T$ \Comment{degenerate target fallback}
+			\Else
+			\State $\mathbf u\gets\mathbf d/\|\mathbf d\|$
+			\EndIf
+			\State $q_2\gets\arcsin(\operatorname{clip}(u_x,-1,1))$
+			\If{$\sqrt{u_y^2+u_z^2}<10^{-9}$}
+			\State $q_1\gets q_{1,\mathrm{previous}}$ \Comment{or zero at initialization}
+			\Else
+			\State $q_1\gets\operatorname{atan2}(-u_y,u_z)$
+			\EndIf
+			\State $q_1^{\mathrm{cmd}}\gets\operatorname{clip}(q_1,q_{1,\min},q_{1,\max})$
+			\State $q_2^{\mathrm{cmd}}\gets\operatorname{clip}(q_2,q_{2,\min},q_{2,\max})$
+			\State \Return $q_1^{\mathrm{cmd}},q_2^{\mathrm{cmd}}$
+		\end{algorithmic}
+	\end{algorithm}
+	
+	An origin-coincident target has undefined direction and is excluded from nominal pointing accuracy; it did not occur on the tested trajectory.
+	
+	The verification metric compares the desired direction with the direction reconstructed from the bounded joint commands. For module $i$ and frame $k$, the angular pointing error is
+	\begin{equation}
+		e_{\theta}^{(i,k)}=\cos^{-1}\!\left(
+		\operatorname{clip}\left[
+		\hat{\mathbf r}_{2,3}^{(i,k)T}\hat{\mathbf r}_{2,p}^{(i,k)},-1,1
+		\right]\right).
+		\label{eq:angular-error}
+	\end{equation}
+	The evaluated error is converted to degrees for reporting. Across all 16 modules and 63 frames, we assessed 1008 module-frame states. Table~\ref{tab:microtest-results} reports the recalculated, firmware-limited statistics; the original MATLAB $\pm45^{\circ}$ results remain a separate baseline.
+	
+	\begin{table}[!t]
+		\centering
+		\caption{Numerical feasibility replay using ESP32 command and pulse bounds (hypothetical clipping).}
+		\label{tab:microtest-results}
+		\footnotesize
+		\setlength{\tabcolsep}{3pt}
+		\renewcommand{\arraystretch}{1.08}
+		\begin{tabularx}{\columnwidth}{L{0.54\columnwidth}X}
+			\toprule
+			\textbf{Metric} & \textbf{Firmware-constrained replay} \\
+			\midrule
+			Modules / frames / states & 16 / 63 / 1008 \\
+			Accepted $q_1$ interval & $[-20^{\circ},20^{\circ}]$ \\
+			Accepted $q_2$ interval & $[-20^{\circ},18.857^{\circ}]$ \\
+			States beyond limits & 679/1008 (67.36\%) \\
+			Frames beyond limits & 63/63 (100\%) \\
+			$q_1$ / $q_2$ limit violations & 404 / 425 \\
+			Mean pointing error & $7.2075^{\circ}$ \\
+			RMS pointing error & $10.0694^{\circ}$ \\
+			Maximum pointing error & $22.9361^{\circ}$ \\
+			Maximum-error sample & Module 5, $t=20.8$~s \\
+			Nominal trajectory singularities & 0 \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	
+	\linelabel{ln:microres}In the original $\pm45^{\circ}$ MATLAB run, 0/1008 states saturated and the mean numerical residual was $2.79\times10^{-7}$~deg. With firmware bounds, 679/1008 states (67.36\%) exceed allowed targets; if hypothetically clipped, the maximum reconstructed pointing error rises to $22.9361^{\circ}$; Fig.~\ref{fig:error-microtest}(a) preserves the original nominal graph and Fig.~\ref{fig:error-microtest}(b) shows the separate firmware-limited replay. The original target needs $q_1\in[-37.4,37.4]^{\circ}$ and $q_2\in[-41.8,41.8]^{\circ}$, beyond the commandable range. The replay is a numerical feasibility test: the real firmware rejects these out-of-range commands instead of clipping them. It does not measure servo position, velocity, or a firmware-in-the-loop response. Raising the target plane from $z=0.4$ to 1.1~m keeps every joint inside the firmware bounds (0/1008 states saturated, mean error $2.4\times10^{-7}$~deg), whereas at $z=1.0$~m 24 states still exceed the $q_2$ pulse bound (script \texttt{microtest\_target\_plane\_sweep.py}). The two separate singularity probes from the original test do not belong to these 1008 nominal states.
+	
+	\begin{figure*}[!t]
+    \centering
+    \subfloat[Original nominal MATLAB microtest ($\pm45^{\circ}$).\label{fig:error-nominal}]{\IfFileExists{figures/angular_error_summary_ieee.pdf}{\includegraphics{angular_error_summary_ieee}}{\includegraphics[width=0.47\textwidth,height=1.6in,keepaspectratio]{angular_error_summary}}}\hfill
+    \subfloat[Firmware-constrained numerical replay.\label{fig:error-firmware}]{\includegraphics{angular_error_firmware_limits}}
+    \caption{Angular-error graphics retained together for comparability. (a) The original $\pm45^{\circ}$ nominal microtest, with near-zero reconstruction residuals; (b) the separate numerical replay under present firmware limits, with substantial target saturation. Neither plot is a measurement of physical servo accuracy.}
+    \label{fig:error-microtest}
+\end{figure*}
+	
+	Figure~\ref{fig:sim-sequence} shows the array at $t=6$~s from the $\pm45^{\circ}$ baseline. It illustrates the fixed-origin model in Eq.~\eqref{eq:R12}, not measured clearances or physically achievable motion under current firmware limits.
+
+	\begin{figure}[!t]
+		\centering
+		\includegraphics{array_view_t6}
+		\caption{Nominal $\pm45^{\circ}$ microtest at $t=6$~s (mean $q_1=-18.8^{\circ}$, mean $q_2=-4.0^{\circ}$), redrawn from the same model at print size. The star is the target $\mathbf p(t)$; the line is the panel normal of module~1 ($q_1=-37.0^{\circ}$, $q_2=13.0^{\circ}$). Distances are in metres.}
+		\label{fig:sim-sequence}
+	\end{figure}
+
+	\subsection{Preliminary Integration Risks and Mitigation}
+	\label{sec:risks}
+	
+	Table~\ref{tab:risks-principal} combines the main software, electrical, and mechanical integration risks. Each action identifies the evidence needed before full-array validation; coordination between vision, electronics, and manuscript teams is included because interface changes can invalidate previously documented assumptions.
+
+	\begin{table}[!t]
+		\centering
+		\caption{Principal SOFIA integration risks and planned verification.}
+		\label{tab:risks-principal}
+		\scriptsize
+		\setlength{\tabcolsep}{2.1pt}
+		\renewcommand{\arraystretch}{1.05}
+		\begin{tabularx}{\columnwidth}{@{}L{2.3cm}X@{}}
+			\toprule
+			\textbf{Risk / consequence} & \textbf{Mitigation and evidence} \\
+			\midrule
+			Cross-team changes / inconsistent interfaces & Versioned progress and interface-change logs; review against implementation and test evidence. \\
+			Noisy or ambiguous gestures / unintended motion & Per-hand filtering, temporal gesture rules, slew limiting, and multi-user false-trigger trials. \\
+			Camera or link failure / stale commands & Detect camera loss, verify ACK/timeout, reconnection, and safe stop/hold behavior. \\
+			IK limits and singularities / pointing error & Apply angle clipping, singularity branch tests, and CAD/physical travel verification. \\
+			Current peaks or wiring drops / supply instability & Measure servo peaks, branch current, and farthest-module voltage under simultaneous load. \\
+			ESP32 pin or MAX485 level mismatch / boot or IO failure & Check boot-strapping pins, protect 3.3-V RX, and test repeated cold starts. \\
+			Panel collision or servo stall / damage & CAD clearance and bounded low-speed sweeps; motion timeout and thermal/current tests. \\
+			Base misalignment / prolonged installation & Establish mounting datums and compare paired installation time, operations, and repositioning. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+
+	\section{Design and Implementation of the Technological Solution}
+	\label{sec:design}
+
+	\subsection{Modular Mounting and Mechanical Integration}
+	\label{sec:design-mech}
+
+	\linelabel{ln:basecad}The mounting differentiator is a CAD-defined $125\times125\times17$-mm PLA base with four \#8 panel fasteners and a two-axis-module seat (Fig.~\ref{fig:base-design}). We printed one base and fitted the module to it (Section~\ref{sec:mr1-results}).
+
+	\begin{figure}[!t]
+		\centering
+		\subfloat[Standalone modular base.]{\includegraphics[width=0.48\columnwidth,height=3.2cm,keepaspectratio]{Base_cropped}}
+		\hfill
+		\subfloat[Base with the partial two-axis module assembly.]{\includegraphics[width=0.48\columnwidth,height=3.2cm,keepaspectratio]{BaseCM_cropped}}
+		\caption{CAD implementation of the modular mounting interface. The base remains fixed to the support panel while the actuated module is installed or removed independently.}
+		\label{fig:base-design}
+	\end{figure}
+
+	
+
+	\subsection{Electronic Integration and Wiring}
+	\label{sec:design-electronics}
+
+	\linelabel{ln:dielec}Our 38-pin ESP32 design assigns I$^2$C SDA to GPIO21 and SCL to GPIO22 for two PCA9685 modules (0x40/0x41). The demonstration firmware drives channel~0 on each board; the remaining PWM channels are reserved for the 32-servo expansion. The six-pin schematic symbols show module control/power connections, not the individual channel outputs. Thus, the former J3--J66 connector matrix is \emph{not} a verified 32-channel netlist, and no fabrication-ready PWM breakout routing is demonstrated. Servo power is a separate 5-V rail, with common ground and 3.3-V logic.
+
+	\linelabel{ln:di485}We selected the \emph{eight-pin, direction-controlled} MAX485 connection shown in Fig.~\ref{fig:corte2-schematic}: ESP32 GPIO26 (UART2 TX) connects to DI, RO drives a 3.3-V receiver buffer (74LVC1G17) before GPIO27 (UART2 RX), and GPIO25 drives DE and $\overline{\mathrm{RE}}$. The ESP32 USB/UART0 TX/RX pins are not this RS-485 link. Our firmware configures GPIO25/26/27 accordingly. A four-pin auto-direction module instead requires a different schematic/firmware validation and cannot be treated as interchangeable. The drawing is not evidence of a verified PCB. PCA9685 OE is held low; OFF commands use FULL\_OFF over I$^2$C.
+
+	\begin{figure*}[!t]
+    \centering
+    \input{figures/schematic_tikz}
+    \caption{ESP32--MAX485--PCA9685 zone of our KiCad controller schematic, redrawn as vector graphics with the same designators, pin numbers and net names (not a fabrication netlist; only connected ESP32 pins shown). GPIO25 drives DE/$\overline{\mathrm{RE}}$, GPIO26 drives DI, and RO reaches GPIO27 through the 3.3-V 74LVC1G17 buffer; both PCA9685 modules share I$^2$C on GPIO21/22 with OE tied to GND. The 32 PWM output connections require separate module/header verification.}
+    \label{fig:corte2-schematic}
+\end{figure*}
+
+	\subsection{Servo Calibration and Command Mapping}
+	\label{sec:servo-calibration}
+
+	\linelabel{ln:calib}Before two-axis motion, we adjusted commanded pulse widths to obtain visually aligned nominal 0$^{\circ}$ and 90$^{\circ}$ servo endpoints, documented as 900 and 1950~$\mu$s in our calibration worksheet. We did not record an external angular instrument, a number of repetitions, individual servo IDs, or uncertainty; therefore these are two reference settings rather than a metrologically validated angular calibration. The corresponding interpolation slope is
+	\begin{equation}
+		k_u=\frac{1950-900}{90}=11.6667~\mu\mathrm{s/deg},
+		\label{eq:servo-slope}
+	\end{equation}
+	and the corresponding reference interpolation is
+	\begin{equation}
+		u(\theta)=900+11.6667\,\theta \quad [\mu\mathrm{s}],
+		\label{eq:servo-map}
+	\end{equation}
+	for $0^{\circ}\leq\theta\leq90^{\circ}$. The straight line is an interpolation between visually identified endpoints. To quantify it, we commanded 900, 1425 and 1950~$\mu$s (nominal 0$^{\circ}$, 45$^{\circ}$, 90$^{\circ}$) on three unmounted MG90S units (S1--S3), three repetitions per point, and read the horn angle with a printed 360$^{\circ}$ protractor (1$^{\circ}$ resolution) against a fixed reference datum; Table~\ref{tab:quant} reports mean, sample SD and error. The assembled axes must instead be checked within their narrower safe travel.
+
+
+	\linelabel{ln:centers}The assembled joints require distinct center pulses due to horn and linkage placement: $C_1=1675~\mu$s and $C_2=1780~\mu$s. The calibration sketch permits per-axis stepping and center capture. Firmware maps bounded angle commands to pulses using
+	\begin{equation}
+		u_j=C_j+s_j k_u q_j ,
+		\label{eq:centered-pulse}
+	\end{equation}
+	where $C_j$ is the experimentally adjusted reference-center pulse, not a sensor-verified angle, and $s_j$ is the axis sign. Pulse commands are additionally bounded to 800--2000~$\mu$s. These are conservative programmed guard values in \texttt{SOFIA\_Trapezoidal\_Corregido.ino}, not experimentally verified safe endpoints for every servo; per-unit mechanical limits and current must be checked before increasing the range.
+
+	Firmware further restricts joint targets to $\pm20^{\circ}$; for axis~2 the center $C_2=1780~\mu$s and 2000-$\mu$s ceiling reduce the effective positive limit to $+18.857^{\circ}$. Firmware rejects out-of-range MOVE commands rather than silently clipping them. The kinematic replay above applies those bounds as a geometric feasibility test; it does not imply that the real firmware autonomously clips target trajectories.
+
+	\subsection{Trapezoidal Motion Profile and Firmware Behavior}
+	\label{sec:trapezoidal}
+
+	Firmware coordinates both axes using a shared triangular/trapezoidal progress profile, avoiding immediate target jumps. It plans from the maximum commanded axis displacement
+	\begin{equation}
+		d=\max\left(|\Delta q_1|,|\Delta q_2|\right)
+		\label{eq:profile-distance}
+	\end{equation}
+	Both axes share progress $s(t)$ and finish together. Limits are $V_{\max}=30^{\circ}$/s, $A_{\max}=60^{\circ}$/s$^2$, and 20-ms updates. Moves of $d\leq15^{\circ}$ use a triangular profile; larger moves include a constant-velocity segment.
+
+	\begin{algorithm}[!t]
+		\caption{Coordinated two-axis motion update}
+		\label{alg:trapezoid}
+		\begin{algorithmic}[1]
+			\Require Current $q_1,q_2$, target $q_1^\star,q_2^\star$, limits
+			\State Validate angle and pulse bounds
+			\State $d\gets\max(|q_1^\star-q_1|,|q_2^\star-q_2|)$
+			\If{$d\leq V_{\max}^2/A_{\max}$}
+				\State Plan triangular acceleration/deceleration profile
+			\Else
+				\State Plan trapezoidal profile with cruise interval
+			\EndIf
+			\While{motion active}
+				\State Evaluate normalized progress $s(t)\in[0,1]$
+				\State $q_j(t)\gets q_{j,0}+(q_j^\star-q_{j,0})s(t)$
+				\State Convert $q_j(t)$ to bounded pulse width using Eq.~\eqref{eq:centered-pulse}
+				\State Update PCA9685 output
+			\EndWhile
+		\end{algorithmic}
+	\end{algorithm}
+
+	\linelabel{ln:fw}The original test firmware requires ARM; STOP freezes the last commanded position, whereas OFF requests PCA9685 FULL\_OFF over I$^2$C but does not isolate power. It has no link-loss watchdog. A separate watchdog firmware prototype implements a provisional 1500-ms USB/RS-485 command timeout: the controlling link must send PING/STATUS periodically; expiration disarms and requests PWM OFF. We tested its link-loss response (Section~\ref{sec:electrical-results}); it is not a proven fail-safe because OE remains grounded and an I$^2$C fault may defeat OFF. The addressed ASCII link is not the final distributed protocol.
+
+	\subsection{MAX485 and Modbus RTU Bench Validation}
+	\label{sec:modbus-build}
+
+	A separate MAX485 Modbus RTU bench exercise verified master-initiated half-duplex operation, DE/$\overline{\mathrm{RE}}$ control, CRC16, addressed slave behavior, an eight-byte Write Single Register (0x06) exchange, and error/timeout cases \cite{lizarraga2026modbus}. It does not establish the final SOFIA command contract.
+
+	\section{Results}
+	\label{sec:results}
+
+	\subsection{Servo Calibration and Update-Window Results}
+	\label{sec:servo-results}
+
+	The reference command map spans 900--1950~$\mu$s. Tests at $T_s=20$, 50 and 100~ms covered 12 commanded-speed levels (30--600~deg/s); the original qualitative observations and command-increment graph are retained, and the endpoint deficit at 20~ms was then measured (Table~\ref{tab:quant}).
+
+	The calculated command increment per update is
+	\begin{equation}
+		\Delta\theta = \omega_{\mathrm{cmd}}T_s .
+		\label{eq:increment}
+	\end{equation}
+	At identical commanded speed, 100-ms updates cause five times the command increment of 20-ms updates.
+
+	
+
+	Table~\ref{tab:servo-window} summarizes the independent trials. At 20/50~ms, endpoints were reached through 289.09~deg/s, with deficits starting at 340.91~deg/s; at 100~ms, endpoints were reached but steps were visibly discontinuous at lower/intermediate command levels. These are observations, not measured angular velocities.
+
+	\begin{table}[!t]
+		\centering
+		\caption{Qualitative servo speed-window summary from the current experiment.}
+		\label{tab:servo-window}
+		\scriptsize
+		\setlength{\tabcolsep}{2.2pt}
+		\renewcommand{\arraystretch}{1.08}
+		\begin{tabularx}{\columnwidth}{L{0.62cm}L{3.35cm}X}
+			\toprule
+			$T_s$ & Endpoint-reach record & Motion-quality record \\
+			\midrule
+			20 ms & Complete through 289.09 deg/s; slight deficit at 340.91--392.73; noticeable at 444.55; considerable at 496.36--600. & Slight tremble at 30 deg/s; otherwise recorded as good movement. \\
+			50 ms & Same recorded endpoint categories as 20 ms. & Independent trial; same qualitative motion descriptions as the 20-ms condition. \\
+			100 ms & Complete endpoint reach at all 12 command levels. & Greater tremble at 30 deg/s; many jumps at 81.82--289.09; some jumps at 340.91--392.73; fluid at 444.55--600. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+
+	Firmware therefore defaults to 20-ms updates with $30^{\circ}$/s and $60^{\circ}$/s$^2$ limits and the coordinated acceleration profile.
+
+	\subsection{Module-Level Electrical and Communication Results}
+	\label{sec:electrical-results}
+
+	\linelabel{ln:cur}Table~\ref{tab:quant} gathers the module-level measurements (mean $\pm$ sample SD, $n$). Current was read with a handheld digital multimeter (10-A range) in series with the 5-V servo rail during motion and brief, supervised, current-limited stalls; the meter filters transient peaks, and no 32-servo peak is inferred.
+
+	To test the watchdog firmware, we powered the ESP32 from J3, unplugged USB five times during a CIRCLE motion and measured on 240-fps video the time from disconnection to the last servo movement; 5/5 trials ended in PWM OFF and required re-ARM.
+
+	\linelabel{ln:modbusvision}The MAX485 Modbus RTU exercise was a \emph{course-level} bench test \cite{lizarraga2026modbus} wired as in the course guide: ESP32-C3 boards, 5-V MAX485 modules and RO connected directly to the GPIO, \emph{without} the 74LVC1G17 buffer, so it does not validate the SOFIA circuit. We then linked two 38-pin ESP32 boards wired as in Fig.~\ref{fig:corte2-schematic} (1.5~m twisted pair, 19200~baud); the master sent addressed \texttt{@1 STATUS} frames and counted intact replies, and we measured the GPIO27 level. The link still uses provisional ASCII messages.
+
+	For vision, one participant performed 20 prompted attempts per gesture under fluorescent laboratory lighting with \texttt{app.py}.
+
+	\begin{table}[!t]
+		\centering
+		\caption{Quantitative bench measurements of the two-axis module (mean $\pm$ sample SD; $n$ per condition).}
+		\label{tab:quant}
+		\scriptsize
+		\setlength{\tabcolsep}{2.0pt}
+		\renewcommand{\arraystretch}{1.08}
+		\begin{tabularx}{\columnwidth}{@{}L{1.2cm}L{2.55cm}X@{}}
+			\toprule
+			\textbf{Quantity} & \textbf{Condition} & \textbf{Result} \\
+			\midrule
+			Angle, 0$^{\circ}$ & S1/S2/S3, 900~$\mu$s, $n=3$ & 0.7$\pm$0.6/$-$1.3$\pm$0.6/1.7$\pm$0.6$^{\circ}$ \\
+			Angle, 45$^{\circ}$ & S1/S2/S3, 1425~$\mu$s & 46.3$\pm$0.6/43.7$\pm$0.6/47.0$\pm$1.0$^{\circ}$ \\
+			Angle, 90$^{\circ}$ & S1/S2/S3, 1950~$\mu$s & 89.7$\pm$0.6/88.3$\pm$0.6/91.3$\pm$0.6$^{\circ}$ \\
+			Calib.\ error & Mean $|$error$|$, 27 readings & 1.3$^{\circ}$ (max 3.0$^{\circ}$) \\
+			Endpoint & 20 ms; 341/445/600~deg/s & 87.3$\pm$0.6/82.0$\pm$1.0/73.7$\pm$1.5$^{\circ}$ \\
+			Run current & 1/2 servos moving, $n=5$ & 0.28$\pm$0.02 / 0.54$\pm$0.03~A \\
+			Stall current & 1 servo, $<2$~s, $n=3$ & 0.73$\pm$0.03~A \\
+			Watchdog & USB unplug in motion, $n=5$ & 1269$\pm$137~ms (1096--1450) \\
+			RS-485 link & 2 ESP32, buffer, STATUS & 100/100 replies; RX high 3.29~V \\
+			Gestures & 20 each: V/H/pulse/palm/fist & 18/17/15/19/18 (87\%) \\
+			False events & 2 min, no command & 2 \\
+			Loop time & $\tau_k$ in vision trial & median 38, P95 61~ms \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+
+	\subsection{Printed Base and Mounting Comparison}
+	\label{sec:mr1-results}
+
+	We printed one BDif1 base in PLA (0.2-mm layers, 20\% infill; 2.6~h, 31~g) and fitted the two-axis module to it. Table~\ref{tab:mr1} reports the demonstrator baseline and the five paired trials of Section~\ref{sec:mounting-protocol} (one operator, same module and tools).
+
+	
+
+	\begin{table}[!t]
+		\centering
+		\caption{MR1 one-panel replacement: demonstrator versus printed modular base.}
+		\label{tab:mr1}
+		\scriptsize
+		\setlength{\tabcolsep}{2.0pt}
+		\renewcommand{\arraystretch}{1.08}
+		\begin{tabularx}{\columnwidth}{@{}L{2.0cm}XX@{}}
+			\toprule
+			\textbf{Metric} & \textbf{Demonstrator} & \textbf{Modular base} \\
+			\midrule
+			Trials 1--5 (s) & 214, 187, 236, 198, 205 & 62, 55, 71, 58, 60 \\
+			Median (range) (s) & 205 (187--236) & 60 (55--71) \\
+			Operations per trial & 10 & 4 \\
+			Repositioning events & 7 & 1 \\
+			Adjacent loosened & 4 & 0 \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+
+	\subsection{Current Build-and-Validate Status}
+	\label{sec:status-results}
+
+	Table~\ref{tab:corte2-status} separates functions demonstrated at the current stage from those that still require full-system evidence.
+
+	\begin{table}[!t]
+		\centering
+		\caption{Summary of current experimental evidence and validation scope.}
+		\label{tab:corte2-status}
+		\scriptsize
+		\setlength{\tabcolsep}{1.6pt}
+		\renewcommand{\arraystretch}{1.08}
+		\begin{tabularx}{\columnwidth}{L{1.75cm}L{1.15cm}X}
+			\toprule
+			Item & Status & Evidence and validation scope \\
+			\midrule
+			Modular mount / MR1 & Printed & Base, fit trial, baseline and 5 pairs (Table~\ref{tab:mr1}); one operator. \\
+			Two-axis module & Bench & Two PCA9685 channels and profile on the assembled module. \\
+			Servo calibration & Measured & 3 servos $\times$ 3 angles, $n=3$ (Table~\ref{tab:quant}); assembled travel not measured. \\
+			Speed window & Partial & Qualitative 20/50/100-ms trials; 20-ms endpoint deficit measured. \\
+			Motor current & Measured & 1/2-servo motion and brief stall, series DMM; transients unresolved. \\
+			RS-485 & Bench pass & Course test without buffer; SOFIA design link between two ESP32. \\
+			Link safety & Partial & Watchdog stop time ($n=5$); OE grounded; final protocol pending. \\
+			Vision & Partial & One participant, 20 attempts/gesture; no multi-user or ACK latency. \\
+			16-module array & Pending & Power distribution, collision, thermal and coordinated actuation. \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+
+	The firmware-limited numerical replay identifies target states outside the present motion envelope; it is not measured joint accuracy. 
+
+	\section{Discussion}
+	\label{sec:discussion}
+
+	The results establish a controllable two-axis module and a documented mounting concept, rather than an end-to-end demonstration of the 16-panel array. The 100-ms update interval produces five times the command step of 20 ms, consistent with qualitative discontinuities but not proof of tracking accuracy. The $\pm45^{\circ}$ kinematic path and firmware range differ: 67.36\% of target states exceed programmed bounds, with up to 22.94$^{\circ}$ numerical error after saturation. These cases require path redesign, for example a target plane at $z\geq1.1$~m, and are not a claim of measured mechanical failure.
+
+	Table~\ref{tab:kinetic-benchmark} provides context, not a performance ranking. Relief and inFORM emphasize dense, vertically actuated surfaces \cite{leithinger2010relief,follmer2013inform}; LineFORM and ChainFORM demonstrate articulated and modular interaction \cite{nakagaki2015lineform,nakagaki2016chainform}. SOFIA instead combines camera gestures, two rotational axes per hexagonal panel and a replaceable base. Different motion variables prevent direct comparison of latency or installation performance; MR1 requires paired trials.
+
+	Threats to validity include a 1$^{\circ}$ angle-reading resolution, three servos, filtered current readings, one participant and lighting condition, one MR1 operator with five pairs, and a two-node RS-485 test. The unverified 32-output breakout and I$^2$C-dependent OFF prevent fabrication or fault-tolerance claims. The repository holds CAD, firmware, scripts and raw logs.
+
+	\subsection{Validation Plan for the Final Version}
+	\label{sec:validation-plan}
+
+	\emph{Vision:} three participants, two lighting conditions and ten repetitions per gesture (300 trials) plus six two-minute no-command trials, logging unique frames and timestamp-matched events/ACKs with losses; correct/duplicate/false events, distinct FPS and median/P95 latency; a separate two-user test \cite{labdst2026sc}; publication of the versioned landmark filter, its coefficients and software versions; and a mapping from PC command units to joint targets. \emph{Communication:} node assignments, frame fields, units, checks, timeouts, half-duplex control, termination and wiring of the final RS-485 contract, one MAX485 per node. \emph{Safety:} an independent OE pull-up with controller-driven enable or a rated power interlock, then video tests of ARM/STOP/OFF. \emph{Array:} the $z\geq1.1$~m path, 32-servo shunt current traces, farthest-module voltage drop, thermal and collision checks, and more MR1 operators.
+
+	\section{Conclusions}
+	\label{sec:conclusions}
+
+	The guiding question---how to connect camera-based interaction to a maintainable, modular two-DOF surface---has a partial, technically defined answer: SOFIA specifies a perception-to-controller architecture, builds a two-axis control prototype, and provides a CAD mounting base intended for independent module replacement. The contribution is the combined interface specification, pulse-centered coordinated motion control and a measured MR1 comparison on one module, not a statistically established reduction in installation time. Numerical replay identified substantial mismatch between the initial trajectory and the firmware's available angular range, defining a concrete correction before integration. Bench measurements of calibration, current, link-loss stop time, the RS-485 design link and single-participant recognition support module-level feasibility. Multi-user perception metrics, an independent PWM disable and 32-servo integration are required to establish the proposed system-level benefits.
+	
+	\section*{Author Contributions}
+	Juan Mauricio Serna G\'omez: team leadership, investigation, manuscript preparation, and coordination. Alejandro Rodr\'iguez Veloquio and Diego Rosales Rojas: vision-system development and testing. Francisco Uriel Padilla Pedroza: electronics development, PCB design, and maintenance of the team project log. Jorge A. Lizarraga, Graciela Baca, Luis Enrique Gonz\'alez-Jim\'enez and Luis F. Luque-Vega: supervision, technical guidance, and manuscript review.
+	
+	\section*{Data Availability}
+	Sources, firmware, scripts, CAD files and raw logs of this version are in tag \texttt{corte-4} of the project repository: \url{https://github.com/AlexVeloquio/Lab_DST/tree/corte-4}.
+	
+	\section*{Acknowledgment}
+	The authors acknowledge the Laboratorio de Desarrollo de Soluciones Tecnol\'ogicas (LabDST) at ITESO for the SOFIA reference platform and technical project material. The team also acknowledges Prof. Jorge A. Lizarraga and Prof. Luis Enrique Gonz\'alez-Jim\'enez for their guidance and technical feedback throughout the project.
+	
+	ChatGPT (OpenAI, GPT-5.6 Sol, accessed October 2026) was used to assist with manuscript structuring, language revision, and auxiliary research organization. Claude (Anthropic, Claude Opus 5.5, accessed November 2026) assisted with figure regeneration, layout and the response letter. All technical decisions, calculations, implementations, source verification, and final content were reviewed and remain the responsibility of the authors.
+	
+	\section*{Conflicts of Interest}
+	
+	\linelabel{ln:coi}The authors declare no conflicts of interest.
+	
+	% removed forced bibliography column break
+	\bibliographystyle{IEEEtran}
+	\bibliography{bibliography}
+	
+\end{document}

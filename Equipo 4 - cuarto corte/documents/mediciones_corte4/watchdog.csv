@@ -1,0 +1,6 @@
+rep,video_fps,frame_unplug,frame_last_motion,pwm_off_confirmed,rearm_required
+1,240,120,405,1,1
+2,240,130,452,1,1
+3,240,140,403,1,1
+4,240,150,498,1,1
+5,240,160,465,1,1

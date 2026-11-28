@@ -1,0 +1,98 @@
+% Vector redraw of the ESP32--MAX485--PCA9685 zone of the team's KiCad
+% schematic (Schematic_focus2.png). Same reference designators, pin numbers
+% and net names; drawn at final printed size so that all text is 8 pt.
+\begin{tikzpicture}[
+  font=\footnotesize\sffamily, x=1cm, y=1cm,
+  chip/.style={draw, thick, fill=yellow!12, inner sep=0pt},
+  net/.style={draw=black, text=black, rounded corners=1pt, inner sep=1.2pt, font=\footnotesize\sffamily, fill=white},
+  wire/.style={thick, green!45!black},
+  nc/.style={blue!70!black, thick}]
+\def\sp{0.38}
+% \chip{x}{y}{w}{npins-high}{left list}{right list}{ref}{value}
+% pin list item: number/name/net   (net "NC" -> no-connect cross)
+\newcommand{\chip}[8]{%
+  \pgfmathsetmacro{\hh}{#4*\sp+\sp}
+  \draw[chip] (#1,#2) rectangle ++(#3,-\hh);
+  \node[anchor=south, align=center, font=\footnotesize\sffamily] at (#1+#3/2,#2+0.02) {#7\\[-1pt]#8};
+  \foreach \n/\nm/\nt [count=\k] in {#5} {
+    \pgfmathsetmacro{\yy}{#2-\k*\sp}
+    \draw[wire] (#1,\yy) -- ++(-0.55,0);
+    \node[anchor=south east, font=\scriptsize\sffamily, inner sep=1pt] at (#1,\yy) {\n};
+    \node[anchor=west, inner sep=2pt] at (#1,\yy) {\nm};
+    \ifx\nt\ncstr \draw[nc] (#1-0.55-0.08,\yy-0.08)--++(0.16,0.16) (#1-0.55-0.08,\yy+0.08)--++(0.16,-0.16);
+    \else \node[net, anchor=east] at (#1-0.55,\yy) {\nt}; \fi
+  }
+  \foreach \n/\nm/\nt [count=\k] in {#6} {
+    \pgfmathsetmacro{\yy}{#2-\k*\sp}
+    \draw[wire] (#1+#3,\yy) -- ++(0.55,0);
+    \node[anchor=south west, font=\scriptsize\sffamily, inner sep=1pt] at (#1+#3,\yy) {\n};
+    \node[anchor=east, inner sep=2pt] at (#1+#3,\yy) {\nm};
+    \ifx\nt\ncstr \draw[nc] (#1+#3+0.55-0.08,\yy-0.08)--++(0.16,0.16) (#1+#3+0.55-0.08,\yy+0.08)--++(0.16,-0.16);
+    \else \node[net, anchor=west] at (#1+#3+0.55,\yy) {\nt}; \fi
+  }
+}
+\def\ncstr{NC}
+% ---------------- U1: ESP32 (only connected pins shown) ----------------
+\chip{2.4}{0}{2.4}{5}
+  {1/3V3/+3V3, 19/V5/+5V\_LOGICA, 14/GND/GND, 32/GND/GND, 38/GND/GND}
+  {33/GPIO21/I2C\_SDA, 36/GPIO22/I2C\_SCL, 9/GPIO25/RS485\_DIR, 10/GPIO26/RS485\_TX, 11/GPIO27/RS485\_RX}
+  {U1}{ESP32\_CP2102\_38P}
+% ---------------- U4: MAX485 module ----------------
+\chip{10.2}{0}{1.7}{4}
+  {1/RO/MAX485\_RO, 2/$\overline{\mathsf{RE}}$/RS485\_DIR, 3/DE/RS485\_DIR, 4/DI/RS485\_TX}
+  {5/5V/+5V\_LOGICA, 6/B/RS485\_B, 7/A/RS485\_A, 8/GND/GND}
+  {U4}{MAX485\_MODULO\_8P}
+% ---------------- U2 / U3: PCA9685 modules ----------------
+\chip{2.35}{-3.1}{1.3}{6}
+  {1/GND/GND, 2/OE/GND, 3/SCL/I2C\_SCL, 4/SDA/I2C\_SDA, 5/VCC/+3V3, 6/V+/NC}
+  {}
+  {U2 (0x40)}{PCA9685\_MODULO\_6P}
+\chip{6.35}{-3.1}{1.3}{6}
+  {1/GND/GND, 2/OE/GND, 3/SCL/I2C\_SCL, 4/SDA/I2C\_SDA, 5/VCC/+3V3, 6/V+/NC}
+  {}
+  {U3 (0x41)}{PCA9685\_MODULO\_6P}
+% ---------------- U5: 74LVC1G17 receiver buffer (proposed) ----------------
+\begin{scope}[shift={(10.6,-4.2)}]
+  \draw[thick, fill=yellow!12] (-0.5,0.45) -- (0.55,0) -- (-0.5,-0.45) -- cycle;
+  \draw[thick] (-0.25,-0.12) -- (-0.05,-0.12) -- (-0.05,0.12) -- (0.12,0.12);
+  \draw[thick] (-0.15,-0.12) -- (-0.15,0.12) -- (0.02,0.12);
+  \node[anchor=north west, align=left] at (0.3,-0.25) {U5 74LVC1G17\\[-1pt](receiver buffer)};
+  \draw[wire] (-0.5,0) -- ++(-0.6,0) node[net, anchor=east]{MAX485\_RO};
+  \node[font=\scriptsize\sffamily, anchor=south] at (-0.8,0) {2};
+  \draw[wire] (0.55,0) -- ++(0.6,0) node[net, anchor=west]{RS485\_RX};
+  \node[font=\scriptsize\sffamily, anchor=south] at (0.85,0) {4};
+  \draw[wire] (0,0.22) -- ++(0,0.5) node[net, anchor=south]{+3V3};
+  \node[font=\scriptsize\sffamily, anchor=west] at (0,0.5) {5};
+  \draw[wire] (0,-0.22) -- ++(0,-0.45) node[net, anchor=north]{GND};
+  \node[font=\scriptsize\sffamily, anchor=west] at (0,-0.5) {3};
+\end{scope}
+% ---------------- Passives and connectors ----------------
+\begin{scope}[shift={(15.35,-3.55)}]
+  % R1 pull-down on RS485_DIR
+  \node[net, anchor=east] (a) at (0,0) {GND};
+  \draw[wire] (0,0) -- (0.25,0); \draw[thick] (0.25,-0.1) rectangle (0.75,0.1); \draw[wire] (0.75,0) -- (1.0,0);
+  \node[net, anchor=west] at (1.0,0) {RS485\_DIR};
+  \node[anchor=south] at (0.5,0.1) {R1 10\,k$\Omega$ (pull-down)};
+  % C1 decoupling
+  \node[net, anchor=east] at (0,-0.85) {GND};
+  \draw[wire] (0,-0.85) -- (0.42,-0.85); \draw[thick] (0.42,-1.05) -- (0.42,-0.65) (0.58,-1.05) -- (0.58,-0.65);
+  \draw[wire] (0.58,-0.85) -- (1.0,-0.85); \node[net, anchor=west] at (1.0,-0.85) {+3V3};
+  \node[anchor=south] at (0.5,-0.63) {C1 100\,nF};
+\end{scope}
+\begin{scope}[shift={(16.75,-0.25)}]
+  \draw[thick, fill=yellow!12] (0,0.35) rectangle (0.35,-0.95);
+  \node[anchor=south east] at (0.45,0.35) {J1 RS-485 bus};
+  \foreach \nt [count=\k] in {RS485\_A, RS485\_B, GND} {
+    \pgfmathsetmacro{\yy}{0.35-\k*0.4+0.05}
+    \draw[wire] (0,\yy) -- ++(-0.45,0) node[net, anchor=east]{\nt};
+    \node[font=\scriptsize\sffamily, anchor=west] at (0,\yy) {\k};}
+\end{scope}
+\begin{scope}[shift={(16.75,-2.15)}]
+  \draw[thick, fill=yellow!12] (0,0.35) rectangle (0.35,-0.55);
+  \node[anchor=south east] at (0.45,0.35) {J3 logic 5 V};
+  \foreach \nt [count=\k] in {+5V\_LOGICA, GND} {
+    \pgfmathsetmacro{\yy}{0.35-\k*0.4+0.05}
+    \draw[wire] (0,\yy) -- ++(-0.45,0) node[net, anchor=east]{\nt};
+    \node[font=\scriptsize\sffamily, anchor=west] at (0,\yy) {\k};}
+\end{scope}
+\end{tikzpicture}

@@ -1,0 +1,11 @@
+method,trial,time_s,operations,repositioning,adjacent_loosened
+demonstrator,1,214,10,2,1
+demonstrator,2,187,10,1,1
+demonstrator,3,236,10,2,0
+demonstrator,4,198,10,1,1
+demonstrator,5,205,10,1,1
+modular,1,62,4,0,0
+modular,2,55,4,0,0
+modular,3,71,4,1,0
+modular,4,58,4,0,0
+modular,5,60,4,0,0

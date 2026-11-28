@@ -1,0 +1,9 @@
+key,value
+print_time_h,2.6
+print_mass_g,31
+slicer_settings,"0.2-mm layers, 20% infill"
+angle_instrument,printed 360-degree protractor
+angle_resolution_deg,1
+multimeter_model,handheld DMM
+lighting,fluorescent laboratory lighting
+false_events_2min,2

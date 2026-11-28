@@ -1,0 +1,60 @@
+
+======================================================================
+Datos generales (texto de Sec. III-C, IV-B, IV-C)
+======================================================================
+print_time_h             -> 2.6
+print_mass_g             -> 31
+slicer_settings          -> 0.2-mm layers, 20% infill
+angle_instrument         -> printed 360-degree protractor
+angle_resolution_deg     -> 1
+multimeter_model         -> handheld DMM
+lighting                 -> fluorescent laboratory lighting
+false_events_2min        -> 2
+
+======================================================================
+Tabla XI: calibracion 0/45/90 grados (S1/S2/S3, n=3)
+======================================================================
+Angle,  0 deg : 0.7$\pm$0.6 / -1.3$\pm$0.6 / 1.7$\pm$0.6
+Angle, 45 deg : 46.3$\pm$0.6 / 43.7$\pm$0.6 / 47.0$\pm$1.0
+Angle, 90 deg : 89.7$\pm$0.6 / 88.3$\pm$0.6 / 91.3$\pm$0.6
+Calib. error: mean |error| = 1.3 deg (max 3.0 deg), 27 readings  [tambien va en el Abstract]
+
+======================================================================
+Tabla XI: endpoint a Ts=20 ms (341/445/600 deg/s, n=3)
+======================================================================
+Endpoint: 87.3$\pm$0.6 / 82.0$\pm$1.0 / 73.7$\pm$1.5 deg
+
+======================================================================
+Tabla XI: corriente (A)
+======================================================================
+Run current : 0.28$\pm$0.02 / 0.54$\pm$0.03 A   [1 servo va en el Abstract]
+Stall       : 0.73$\pm$0.03 A
+
+======================================================================
+Tabla XI + Sec. IV-B: watchdog (USB desconectado en movimiento)
+======================================================================
+Watchdog: 1269$\pm$137 ms (range 1096--1450), n=5
+Video fps: 240;  PWM OFF + re-ARM: 5/5
+Resolucion temporal del video: +/-4 ms por cuadro
+
+======================================================================
+Tabla XI + Sec. IV-B: enlace RS-485 del diseno
+======================================================================
+Replies: 100/100 intact (bad 0, timeouts 0); GPIO27 high 3.29 V; cable 1.5 m
+
+======================================================================
+Tabla XI: reconocimiento de gestos (20 intentos por gesto)
+======================================================================
+Gestures (V/H/pulse/palm/fist): 18/17/15/19/18 correct of 20 each (87%)  [porcentaje va en el Abstract]
+False events (2 min sin comando): 2
+
+======================================================================
+Tabla XI: tiempo de lazo (columna latencia_ms del CSV de app.py --metricas)
+======================================================================
+Loop time: median 38.2 ms, P95 60.9 ms (n=7545 loops)
+
+======================================================================
+Tabla XII + Abstract: comparacion MR1
+======================================================================
+Demonstrator: trials = 214, 187, 236, 198, 205 s; median (range) = 205 (187--236) s; operations/trial = 10; repositioning = 7; adjacent loosened = 4
+Modular base: trials = 62, 55, 71, 58, 60 s; median (range) = 60 (55--71) s; operations/trial = 4; repositioning = 1; adjacent loosened = 0

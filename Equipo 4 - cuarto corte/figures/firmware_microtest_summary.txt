@@ -1,0 +1,10 @@
+Source trajectory: 16 modules x 63 frames = 1008 states.
+Firmware-accepted q1: [-20.00000, 20.00000] deg.
+Firmware-accepted q2: [-20.00000, 18.85709] deg.
+Saturation states: 679 / 1008 (67.36111%).
+q1 saturation: 404; q2 saturation: 425.
+Frames with >= 1 saturated module: 63 / 63.
+Average angular error: 7.207487 deg.
+Max angular error: 22.936107 deg (module 5, frame 53, t=20.8 s).
+RMS angular error: 10.069370 deg.
+This is a NUMERICAL replay, not measured servo performance.
