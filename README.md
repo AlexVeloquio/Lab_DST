@@ -74,4 +74,4 @@ Las consignas son posiciones ordenadas. Los centros eléctricos de referencia so
 
 - [Esquema de electrónica del corte 4](Equipo%204%20-%20cuarto%20corte/figures/Schematic.jpeg) y [protocolo Modbus RTU sobre RS-485](Equipo%204%20-%20cuarto%20corte/documents/Protocolo_Modbus_RTU_RS485.pdf).
 - [Capturas de la interfaz](evidencias/figuras/).
-- [Videos de sOFIa](media/videos/): carpeta para las copias locales. Enlace del video de demostración pendiente de incorporar aquí.
+- [Videos de demostración y evidencias de sOFIa en Google Drive](https://drive.google.com/drive/folders/13BuiBT7ddx3ezF-zYym62JSMNjnPRt5M?usp=sharing).
