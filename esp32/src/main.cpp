@@ -25,6 +25,8 @@ constexpr float CENTER_US[2]={1525,1450},US_PER_DEG[2]={11.6667f,11.6667f};
 constexpr int SIGN[2]={1,1};
 constexpr float MIN_US[2]={1050,1000},MAX_US[2]={2050,2000};
 constexpr int MAX_STEP_US=50;
+constexpr float Q1_BACKLASH_HALF=3.0f,Q1_DIRECTION_THRESHOLD=1.0f;
+float q1DirectionReference=0,q1BacklashOffset=0;
 HardwareSerial Bus(2);
 bool healthy=false,armed=false,moving=false,circle=false,streaming=false;
 int calibrationAxis=-1;
@@ -64,8 +66,16 @@ bool validTarget(float a,float b){
  }return true;
 }
 bool outputQ(){
+ // Los dos flancos quedan separados por las seis unidades medidas.
+ const float delta=q[0]-q1DirectionReference;
+ if(fabsf(delta)>=Q1_DIRECTION_THRESHOLD){
+  q1BacklashOffset=copysignf(Q1_BACKLASH_HALF,delta);
+  q1DirectionReference=q[0];
+ }
  for(int a=0;a<2;a++){
-  float us=CENTER_US[a]+SIGN[a]*US_PER_DEG[a]*q[a];us=fmaxf(MIN_US[a],fminf(MAX_US[a],us));
+  const float compensated=a==0?q[a]+q1BacklashOffset:q[a];
+  const float angle=fmaxf(-Q_LIMIT,fminf(Q_LIMIT,compensated));
+  float us=CENTER_US[a]+SIGN[a]*US_PER_DEG[a]*angle;us=fmaxf(MIN_US[a],fminf(MAX_US[a],us));
   uint16_t count=uint16_t(lroundf(us*OSC_HZ[a]/((PRESCALE+1)*1000000.0f)));
   if(!channelWrite(PCA[a],0,count)){fault();return false;}
  }return true;
@@ -169,6 +179,7 @@ void execute(char* line,bool rs){
  if(calibrationAxis>=0){reply(rs,"ERR calibracion activa; enviar OFF para salir");return;}
  if(strcmp(line,"ARM")==0){
   if(armed){reply(rs,"OK ya habilitado");return;}q[0]=0;q[1]=0;hold();
+  q1DirectionReference=0;q1BacklashOffset=0;
   if(!outputQ()){reply(rs,"ERR I2C");return;}armed=true;reply(rs,"OK centro comandado");return;
  }
  if(!armed){reply(rs,"ERR enviar ARM primero");return;}

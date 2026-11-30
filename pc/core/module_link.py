@@ -11,13 +11,15 @@ import tempfile
 from collections import deque
 from .centers import Centers, validate_pair
 
-# Provisional small movements: final calibration must be checked on the module.
+# Amplitudes de prueba del módulo 1. El firmware compensa la holgura de Q1.
+Q1_GESTURE = 2
+Q2_GESTURE = 10
 PATTERNS = {
     "PUNO": [(0, 0)],
-    "PAZ": [(5, -5), (-5, 5), (0, 0)],
-    "SALUDO": [(5, 0), (-5, 0), (5, 0), (0, 0)],
-    "PULSO": [(5, 5), (0, 0), (5, 5), (0, 0)],
-    "GIRO": [(5, 5), (-5, -5), (0, 0)],
+    "PAZ": [(Q1_GESTURE, -Q2_GESTURE), (-Q1_GESTURE, Q2_GESTURE), (0, 0)],
+    "SALUDO": [(Q1_GESTURE, 0), (-Q1_GESTURE, 0), (Q1_GESTURE, 0), (0, 0)],
+    "PULSO": [(Q1_GESTURE, Q2_GESTURE), (0, 0), (Q1_GESTURE, Q2_GESTURE), (0, 0)],
+    "GIRO": [(Q1_GESTURE, Q2_GESTURE), (-Q1_GESTURE, -Q2_GESTURE), (0, 0)],
 }
 
 
@@ -225,7 +227,7 @@ class ModuleLink:
         raise TimeoutError("Movimiento no termino en 12 segundos")
 
     def _perform(self, name, extra, points=None):
-        self.log(f"Iniciando {name} (patron de prueba de 5 grados)", "ok")
+        self.log(f"Iniciando {name}", "ok")
         self._record("GESTURE_START", name)
         # Validate whole route before transmitting any motion.
         targets = self._targets(PATTERNS[name] if points is None else points,

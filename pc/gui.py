@@ -475,7 +475,7 @@ class App:
             ttk.Button(fila, text=name, width=6,
                        command=lambda v=name: self.postura_manual(v)).pack(side="left")
         self.auto_modulo = tk.BooleanVar(value=False)
-        ttk.Checkbutton(c, text="Enviar posturas detectadas (5 grados)",
+        ttk.Checkbutton(c, text="Enviar posturas detectadas",
                         variable=self.auto_modulo).pack(anchor="w")
         self.lbl_modulo = ttk.Label(c, text="Desconectado · ARM manual", style="Muted.TLabel", wraplength=300)
         self.lbl_modulo.pack(anchor="w")
